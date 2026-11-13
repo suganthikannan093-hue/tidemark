@@ -1,0 +1,17 @@
+node_modules
+.DS_Store
+dist
+.env
+.env.*
+*.pem
+*.token
+.devvit
+.devvit/
+coverage
+.vite
+
+shots/qa/
+shots/contact-sheet.jpg
+
+# Requires the GitHub "workflow" OAuth scope to push; a copy lives in tools/ci.
+.github/workflows/
