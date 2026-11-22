@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CoastlineResponse, InitResponse, OfficialResult } from '../shared/api';
+import type {
+  CoastlineResponse,
+  InitResponse,
+  OfficialResult,
+} from '../shared/api';
 import type { Move } from '../shared/engine';
 import { BeachBoard, MiniMark } from './components/BeachBoard';
 import { CoastlineSheet, ShellIcon } from './components/CoastlineSheet';
+import { HintCard } from './components/HintCard';
 import { ResultSheet } from './components/ResultSheet';
 import { SeaWaves } from './components/SeaWaves';
 import { useGame, weekdayLabel, type Settled } from './hooks/useGame';
+import {
+  readHintsDismissed,
+  shouldShowHints,
+  writeHintsDismissed,
+} from './hints';
 import { NoServerError, type TideClient } from './net/tideClient';
 
 export type GameAppProps = {
@@ -16,6 +26,8 @@ export type GameAppProps = {
   presolve?: readonly Move[];
   /** Preview only: open a sheet at load. */
   openSheet?: 'coast';
+  /** Preview only: show first-play hints even if they were dismissed. */
+  forceHints?: boolean;
 };
 
 type Boot =
@@ -23,7 +35,13 @@ type Boot =
   | { state: 'ready'; init: InitResponse; client: TideClient }
   | { state: 'error'; message: string };
 
-export function GameApp({ client, fallback, presolve, openSheet }: GameAppProps) {
+export function GameApp({
+  client,
+  fallback,
+  presolve,
+  openSheet,
+  forceHints,
+}: GameAppProps) {
   const [boot, setBoot] = useState<Boot>({ state: 'loading' });
 
   useEffect(() => {
@@ -44,7 +62,13 @@ export function GameApp({ client, fallback, presolve, openSheet }: GameAppProps)
           }
         }
         if (!cancelled) {
-          setBoot({ state: 'error', message: error instanceof Error ? error.message : 'The tide chart would not load.' });
+          setBoot({
+            state: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'The tide chart would not load.',
+          });
         }
       }
     };
@@ -76,6 +100,7 @@ export function GameApp({ client, fallback, presolve, openSheet }: GameAppProps)
       client={boot.client}
       {...(presolve ? { presolve } : {})}
       {...(openSheet ? { openSheet } : {})}
+      {...(forceHints ? { forceHints } : {})}
     />
   );
 }
@@ -87,24 +112,43 @@ function Beach({
   client,
   presolve,
   openSheet,
+  forceHints,
 }: {
   init: InitResponse;
   client: TideClient;
   presolve?: readonly Move[];
   openSheet?: 'coast';
+  forceHints?: boolean;
 }) {
-  const [official, setOfficial] = useState<OfficialResult | undefined>(init.official);
+  const [official, setOfficial] = useState<OfficialResult | undefined>(
+    init.official
+  );
   const [streak, setStreak] = useState(init.streak);
   const [stats, setStats] = useState(init.stats);
   const [shared, setShared] = useState(init.shared);
   const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [practice, setPractice] = useState(false);
-  const [sheet, setSheet] = useState<Sheet>(openSheet === 'coast' ? 'coast' : 'none');
+  const [sheet, setSheet] = useState<Sheet>(
+    openSheet === 'coast' ? 'coast' : 'none'
+  );
   const [coast, setCoast] = useState<CoastlineResponse | undefined>();
   const [coastLoading, setCoastLoading] = useState(false);
   const [toast, setToast] = useState<string | undefined>();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showHints, setShowHints] = useState(() =>
+    shouldShowHints({
+      dismissed: readHintsDismissed(),
+      official: init.official !== undefined,
+      isToday: init.isToday,
+      ...(forceHints ? { force: true } : {}),
+    })
+  );
+
+  const dismissHints = useCallback(() => {
+    writeHintsDismissed();
+    setShowHints(false);
+  }, []);
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -125,6 +169,7 @@ function Beach({
       const alreadyOfficial = officialRef.current !== undefined;
       setPractice(alreadyOfficial);
       setSheet('result');
+      if (!forceHints) setShowHints(false);
       if (alreadyOfficial || !init.isToday) return;
       setSaving(true);
       void client
@@ -139,10 +184,14 @@ function Beach({
           setStreak(res.streak);
           setStats(res.stats);
         })
-        .catch(() => say('Could not reach the harbour. Your tide was not recorded; try again.'))
+        .catch(() =>
+          say(
+            'Could not reach the harbour. Your tide was not recorded; try again.'
+          )
+        )
         .finally(() => setSaving(false));
     },
-    [client, init.isToday, puzzle.date, say]
+    [client, forceHints, init.isToday, puzzle.date, say]
   );
 
   const game = useGame(
@@ -178,7 +227,11 @@ function Beach({
       .then((res) => {
         if (res.status === 'ok') {
           setShared(true);
-          say(client.mode === 'reddit' ? 'Posted to the comments as you.' : 'Result copied to your clipboard.');
+          say(
+            client.mode === 'reddit'
+              ? 'Posted to the comments as you.'
+              : 'Result copied to your clipboard.'
+          );
         } else {
           say(res.message);
         }
@@ -202,12 +255,18 @@ function Beach({
                   ...prev,
                   shellsLeft: res.shellsLeft,
                   stamps: prev.stamps.map((s) =>
-                    s.id === stampId ? { ...s, shells: res.shells, shelledByMe: true } : s
+                    s.id === stampId
+                      ? { ...s, shells: res.shells, shelledByMe: true }
+                      : s
                   ),
                 }
               : prev
           );
-          say(res.shellsLeft > 0 ? `Shell left. ${res.shellsLeft} to give.` : 'Last shell given for today.');
+          say(
+            res.shellsLeft > 0
+              ? `Shell left. ${res.shellsLeft} to give.`
+              : 'Last shell given for today.'
+          );
         })
         .catch(() => say('The shell slipped away. Try again.'));
     },
@@ -224,7 +283,8 @@ function Beach({
           ? 'The tide missed the mark'
           : 'The sea is below';
 
-  const firstVisit = !official && game.tides === 0 && moves.length === 0 && phase === 'edit';
+  const firstVisit =
+    !official && game.tides === 0 && moves.length === 0 && phase === 'edit';
   const status =
     game.status ||
     (firstVisit
@@ -255,16 +315,27 @@ function Beach({
         <h1 className="wordmark">Tidemark</h1>
         <div className="chips">
           {streak > 0 ? (
-            <span className="streak-chip" title={`Best streak: ${Math.max(streak, init.bestStreak)} days`}>
+            <span
+              className="streak-chip"
+              title={`Best streak: ${Math.max(streak, init.bestStreak)} days`}
+            >
+              <span className="streak-mark" aria-hidden="true">
+                {'\u223F'}
+              </span>
               Streak {streak}
             </span>
           ) : null}
-          <span className="date-chip">{weekdayLabel(puzzle.date, puzzle.weekday)}</span>
+          <span className="date-chip">
+            {weekdayLabel(puzzle.date, puzzle.weekday)}
+          </span>
         </div>
       </header>
 
       {!init.isToday ? (
-        <p className="archive-banner">This tide went out on {weekdayLabel(puzzle.date, puzzle.weekday)}. Play it for fun; today&apos;s tide is in the newest post.</p>
+        <p className="archive-banner">
+          This tide went out on {weekdayLabel(puzzle.date, puzzle.weekday)}.
+          Play it for fun; today&apos;s tide is in the newest post.
+        </p>
       ) : null}
 
       <div className="plaque-row">
@@ -278,10 +349,16 @@ function Beach({
         <div className="plaque shovel-plaque">
           <div className="stats">
             <span>
-              Shovels <strong className={overPar ? 'par-over' : ''}>{moves.length}/{puzzle.budget}</strong>
+              Shovels{' '}
+              <strong className={overPar ? 'par-over' : ''}>
+                {moves.length}/{puzzle.budget}
+              </strong>
             </span>
             <span>
-              Par <strong className={moves.length <= puzzle.par ? 'par-met' : ''}>{puzzle.par}</strong>
+              Par{' '}
+              <strong className={moves.length <= puzzle.par ? 'par-met' : ''}>
+                {puzzle.par}
+              </strong>
             </span>
           </div>
         </div>
@@ -297,10 +374,13 @@ function Beach({
 
       {init.heritage ? (
         <p className="heritage-note">
-          <ShellIcon /> The ringed rock was left by u/{init.heritage.from}&apos;s stamp yesterday ({init.heritage.shells}{' '}
-          shell{init.heritage.shells === 1 ? '' : 's'}).
+          <ShellIcon /> The ringed rock was left by u/{init.heritage.from}
+          &apos;s stamp yesterday ({init.heritage.shells} shell
+          {init.heritage.shells === 1 ? '' : 's'}).
         </p>
       ) : null}
+
+      {showHints ? <HintCard onDismiss={dismissHints} /> : null}
 
       <div className="board-wrap">
         <BeachBoard
@@ -317,32 +397,65 @@ function Beach({
 
       <div className="toolbar">
         <div className="tool-group" role="group" aria-label="Shovel">
-          <button type="button" className="tool" aria-pressed={game.tool === 'dig'} onClick={() => game.setTool('dig')}>
+          <button
+            type="button"
+            className="tool"
+            aria-pressed={game.tool === 'dig'}
+            onClick={() => game.setTool('dig')}
+          >
             Dig
           </button>
-          <button type="button" className="tool" aria-pressed={game.tool === 'raise'} onClick={() => game.setTool('raise')}>
+          <button
+            type="button"
+            className="tool"
+            aria-pressed={game.tool === 'raise'}
+            onClick={() => game.setTool('raise')}
+          >
             Raise
           </button>
         </div>
-        <button type="button" className="ghost-btn" onClick={game.undo} disabled={!game.canEdit || moves.length === 0}>
+        <button
+          type="button"
+          className="ghost-btn"
+          onClick={game.undo}
+          disabled={!game.canEdit || moves.length === 0}
+        >
           Undo
         </button>
-        <button type="button" className="ghost-btn" onClick={game.reset} disabled={phase === 'flowing'}>
+        <button
+          type="button"
+          className="ghost-btn"
+          onClick={game.reset}
+          disabled={phase === 'flowing'}
+        >
           Reset
         </button>
         {phase === 'settled' ? (
           <div className="tide-row">
-            <button type="button" className="tide-btn secondary" onClick={game.recede}>
+            <button
+              type="button"
+              className="tide-btn secondary"
+              onClick={game.recede}
+            >
               Let the sea recede
             </button>
             {tide?.matches ? (
-              <button type="button" className="tide-btn" onClick={() => setSheet('result')}>
+              <button
+                type="button"
+                className="tide-btn"
+                onClick={() => setSheet('result')}
+              >
                 See result
               </button>
             ) : null}
           </div>
         ) : (
-          <button type="button" className="tide-btn" onClick={game.callTide} disabled={phase === 'flowing'}>
+          <button
+            type="button"
+            className="tide-btn"
+            onClick={game.callTide}
+            disabled={phase === 'flowing'}
+          >
             Call the tide
           </button>
         )}

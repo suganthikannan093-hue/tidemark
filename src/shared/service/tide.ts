@@ -65,7 +65,10 @@ export function stampIdFor(date: string, userId: string): string {
  * Yesterday's most-shelled stamp leaves a rock on today's beach, at the cell of
  * that player's final shovel stroke (clamped to today's beach, never the sea row).
  */
-export async function heritageFor(store: TideStore, date: string): Promise<HeritageRock | undefined> {
+export async function heritageFor(
+  store: TideStore,
+  date: string
+): Promise<HeritageRock | undefined> {
   const yesterday = previousUtcDate(date);
   const [top] = await store.zTop(keys.shells(yesterday), 1);
   if (!top || top.score < 1) {
@@ -103,7 +106,9 @@ export async function dailyPuzzle(
     const heritageRaw = await store.get(keys.heritage(date));
     return {
       puzzle: JSON.parse(cached) as Puzzle,
-      heritage: heritageRaw ? (JSON.parse(heritageRaw) as HeritageRock) : undefined,
+      heritage: heritageRaw
+        ? (JSON.parse(heritageRaw) as HeritageRock)
+        : undefined,
     };
   }
   const heritage = await heritageFor(store, date);
@@ -136,11 +141,16 @@ export async function communityStats(
 ): Promise<CommunityStats> {
   const hist = await store.hGetAll(keys.hist(date));
   const histogram = Object.entries(hist)
-    .map(([moves, count]) => ({ moves: Number(moves), count: parseInt(count, 10) || 0 }))
+    .map(([moves, count]) => ({
+      moves: Number(moves),
+      count: parseInt(count, 10) || 0,
+    }))
     .filter((row) => Number.isFinite(row.moves) && row.count > 0)
     .sort((a, b) => a.moves - b.moves);
   const players = histogram.reduce((sum, row) => sum + row.count, 0);
-  const onPar = histogram.filter((row) => row.moves <= par).reduce((sum, row) => sum + row.count, 0);
+  const onPar = histogram
+    .filter((row) => row.moves <= par)
+    .reduce((sum, row) => sum + row.count, 0);
   return { players, onPar, histogram };
 }
 
@@ -156,7 +166,10 @@ export async function readStreak(
   ]);
   const stored = parseInt(streakRaw ?? '0', 10) || 0;
   const alive = last === today || last === previousUtcDate(today);
-  return { streak: alive ? stored : 0, bestStreak: parseInt(bestRaw ?? '0', 10) || 0 };
+  return {
+    streak: alive ? stored : 0,
+    bestStreak: parseInt(bestRaw ?? '0', 10) || 0,
+  };
 }
 
 async function bumpStreak(
@@ -165,14 +178,18 @@ async function bumpStreak(
   date: string
 ): Promise<{ streak: number; bestStreak: number }> {
   const last = await store.get(keys.last(userId));
-  const current = parseInt((await store.get(keys.streak(userId))) ?? '0', 10) || 0;
+  const current =
+    parseInt((await store.get(keys.streak(userId))) ?? '0', 10) || 0;
   let streak = 1;
   if (last === date) {
     streak = Math.max(1, current);
   } else if (last === previousUtcDate(date)) {
     streak = current + 1;
   }
-  const best = Math.max(streak, parseInt((await store.get(keys.best(userId))) ?? '0', 10) || 0);
+  const best = Math.max(
+    streak,
+    parseInt((await store.get(keys.best(userId))) ?? '0', 10) || 0
+  );
   await store.set(keys.streak(userId), String(streak));
   await store.set(keys.best(userId), String(best));
   await store.set(keys.last(userId), date);
@@ -200,7 +217,10 @@ function isMoveList(value: unknown): value is Move[] {
 }
 
 /** Replays strokes with the same legality rules as the client. */
-export function replayStrokes(beach: Beach, moves: readonly Move[]): Beach | undefined {
+export function replayStrokes(
+  beach: Beach,
+  moves: readonly Move[]
+): Beach | undefined {
   let next = beach;
   for (const move of moves) {
     const result = tryShovel(next, move.x, move.y, move.action);
@@ -214,15 +234,28 @@ export function replayStrokes(beach: Beach, moves: readonly Move[]): Beach | und
 
 export async function commitTide(
   store: TideStore,
-  input: { date: string; today: string; player: Player; moves: unknown; tides: unknown; now: number }
+  input: {
+    date: string;
+    today: string;
+    player: Player;
+    moves: unknown;
+    tides: unknown;
+    now: number;
+  }
 ): Promise<CommitResponse> {
   const { date, today, player } = input;
-  const reject = (message: string): CommitResponse => ({ type: 'commit', status: 'rejected', message });
+  const reject = (message: string): CommitResponse => ({
+    type: 'commit',
+    status: 'rejected',
+    message,
+  });
   if (!isDateString(date)) {
     return reject('That is not a tide date.');
   }
   if (date !== today) {
-    return reject('This tide has gone out. Today\u2019s tide is in the newest post.');
+    return reject(
+      'This tide has gone out. Today\u2019s tide is in the newest post.'
+    );
   }
   const { puzzle } = await dailyPuzzle(store, date);
 
@@ -243,7 +276,9 @@ export async function commitTide(
   }
   const finalBeach = replayStrokes(puzzle.beach, moves);
   if (!finalBeach) {
-    return reject('One of those strokes is not possible on today\u2019s beach.');
+    return reject(
+      'One of those strokes is not possible on today\u2019s beach.'
+    );
   }
   if (!tideMatches(finalBeach, puzzle.stencil)) {
     return reject('The tide does not match today\u2019s mark.');
@@ -263,7 +298,11 @@ export async function commitTide(
     matched: true,
   };
 
-  const won = await store.hSetNX(keys.commits(date), player.userId, JSON.stringify(result));
+  const won = await store.hSetNX(
+    keys.commits(date),
+    player.userId,
+    JSON.stringify(result)
+  );
   if (!won) {
     return commitTide(store, input);
   }
@@ -296,12 +335,17 @@ export async function coastline(
 ): Promise<CoastlineResponse> {
   const recent = await store.zTop(keys.recent(date), COASTLINE_LIMIT);
   const topShelled = await store.zTop(keys.shells(date), 10);
-  const ids = new Set<string>([...topShelled.map((m) => m.member), ...recent.map((m) => m.member)]);
+  const ids = new Set<string>([
+    ...topShelled.map((m) => m.member),
+    ...recent.map((m) => m.member),
+  ]);
   const mineId = viewer ? stampIdFor(date, viewer.userId) : undefined;
   if (mineId) {
     ids.add(mineId);
   }
-  const given = viewer ? await store.hGetAll(keys.shelled(date, viewer.userId)) : {};
+  const given = viewer
+    ? await store.hGetAll(keys.shelled(date, viewer.userId))
+    : {};
 
   const stamps: CoastlineStamp[] = [];
   for (const id of ids) {
@@ -325,14 +369,17 @@ export async function coastline(
   }
   const order = new Map(recent.map((m) => [m.member, m.score]));
   stamps.sort(
-    (a, b) => b.shells - a.shells || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
+    (a, b) =>
+      b.shells - a.shells || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
   );
   const total = Object.keys(await store.hGetAll(keys.commits(date))).length;
   return {
     type: 'coastline',
     date,
     stamps,
-    shellsLeft: viewer ? Math.max(0, SHELLS_PER_DAY - Object.keys(given).length) : 0,
+    shellsLeft: viewer
+      ? Math.max(0, SHELLS_PER_DAY - Object.keys(given).length)
+      : 0,
     total,
   };
 }
@@ -342,7 +389,11 @@ export async function leaveShell(
   input: { date: string; today: string; stampId: string; player: Player }
 ): Promise<ShellResponse> {
   const { date, today, stampId, player } = input;
-  const fail = (message: string): ShellResponse => ({ type: 'shell', status: 'error', message });
+  const fail = (message: string): ShellResponse => ({
+    type: 'shell',
+    status: 'error',
+    message,
+  });
   if (date !== today) {
     return fail('Shells can only be left on today\u2019s coastline.');
   }
@@ -366,7 +417,10 @@ export async function leaveShell(
     return fail('You already left a shell there.');
   }
   const shells = await store.zIncrBy(keys.shells(date), stampId, 1);
-  const shellsLeft = Math.max(0, SHELLS_PER_DAY - Object.keys(given).length - 1);
+  const shellsLeft = Math.max(
+    0,
+    SHELLS_PER_DAY - Object.keys(given).length - 1
+  );
   return { type: 'shell', status: 'ok', stampId, shells, shellsLeft };
 }
 
@@ -376,6 +430,12 @@ export async function leaveShell(
 const WET_EMOJI = '\u{1F7E6}';
 const SAND_EMOJI = '\u{1F7E8}';
 
+/** User flair text for a recorded streak. Must not contain a comma. */
+export function streakFlairText(streak: number): string {
+  if (streak <= 1) return 'Tidemark \u00b7 first tide';
+  return `Tidemark \u00b7 ${streak}-day streak`;
+}
+
 /** Reddit-markdown comment text for an official result. Shows the mark, never the strokes. */
 export function shareCommentText(
   puzzle: Puzzle,
@@ -383,13 +443,16 @@ export function shareCommentText(
   streak: number,
   stats: CommunityStats
 ): string {
-  const stars = '\u2726'.repeat(result.stars) + '\u2727'.repeat(3 - result.stars);
+  const stars =
+    '\u2726'.repeat(result.stars) + '\u2727'.repeat(3 - result.stars);
   const tides = result.tides === 1 ? 'first tide' : `tide ${result.tides}`;
   const rows: string[] = [];
   for (let y = 0; y < puzzle.stencil.height; y += 1) {
     let row = '';
     for (let x = 0; x < puzzle.stencil.width; x += 1) {
-      row += puzzle.stencil.wet[y * puzzle.stencil.width + x] ? WET_EMOJI : SAND_EMOJI;
+      row += puzzle.stencil.wet[y * puzzle.stencil.width + x]
+        ? WET_EMOJI
+        : SAND_EMOJI;
     }
     rows.push(row);
   }
@@ -402,7 +465,10 @@ export function shareCommentText(
     rows.join('  \n'),
   ];
   if (stats.players > 1) {
-    lines.push('', `^(${stats.players} tides called today, ${stats.onPar} on par)`);
+    lines.push(
+      '',
+      `^(${stats.players} tides called today, ${stats.onPar} on par)`
+    );
   }
   return lines.join('\n');
 }
@@ -413,9 +479,16 @@ export async function prepareShare(
 ): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const raw = await store.hGet(keys.commits(input.date), input.player.userId);
   if (!raw) {
-    return { ok: false, message: 'Draw today\u2019s mark first, then share it.' };
+    return {
+      ok: false,
+      message: 'Draw today\u2019s mark first, then share it.',
+    };
   }
-  const first = await store.hSetNX(keys.shared(input.date), input.player.userId, '1');
+  const first = await store.hSetNX(
+    keys.shared(input.date),
+    input.player.userId,
+    '1'
+  );
   if (!first) {
     return { ok: false, message: 'You already shared today\u2019s tide.' };
   }
@@ -427,7 +500,11 @@ export async function prepareShare(
 }
 
 /** Lets a player try again if Reddit refused the comment. */
-export async function undoShare(store: TideStore, date: string, userId: string): Promise<void> {
+export async function undoShare(
+  store: TideStore,
+  date: string,
+  userId: string
+): Promise<void> {
   await store.hDel(keys.shared(date), userId);
 }
 

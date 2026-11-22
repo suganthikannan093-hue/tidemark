@@ -55,7 +55,7 @@ To play on your own machine without Reddit (useful while the Devvit CLI is not l
 npm run preview:local
 ```
 
-Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local preview runs the same game service in the browser with an in-memory store. Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution, `?community=1` to add sample players to the coastline, `?heritage=1` to also seed yesterday (so a heritage rock appears), `?fresh=1` to forget local progress, `?sheet=coast` to open the coastline, or `?view=splash` to see the feed card. Sample players exist only in the preview.
+Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local preview runs the same game service in the browser with an in-memory store. Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution, `?community=1` to add sample players to the coastline, `?heritage=1` to also seed yesterday (so a heritage rock appears), `?fresh=1` to forget local progress, `?sheet=coast` to open the coastline, `?hints=1` to show the first-play tips, or `?view=splash` to see the feed card. Sample players exist only in the preview.
 
 ### Devvit login and playtest (needs a browser)
 

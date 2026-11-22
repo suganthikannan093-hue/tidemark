@@ -16,12 +16,32 @@ import {
   keys,
   leaveShell,
   prepareShare,
+  streakFlairText,
   undoShare,
   type Player,
 } from '../../shared/service';
 import { redisStore } from '../core/redisStore';
 
 export const api = new Hono();
+
+async function applyStreakFlair(
+  username: string,
+  streak: number
+): Promise<void> {
+  const subredditName = context.subredditName;
+  if (!subredditName || !username || username === 'a beachcomber') return;
+  try {
+    await reddit.setUserFlair({
+      subredditName,
+      username,
+      text: streakFlairText(streak),
+      backgroundColor: '#156275',
+      textColor: 'light',
+    });
+  } catch (error) {
+    console.error('setUserFlair failed', error);
+  }
+}
 
 /** The tide date a post plays: its post data, then Redis, then today. */
 async function postDate(postId: string | undefined): Promise<string> {
@@ -43,14 +63,19 @@ async function currentPlayer(): Promise<Player | undefined> {
   if (!userId) {
     return undefined;
   }
-  const username = context.username ?? (await reddit.getCurrentUsername()) ?? 'a beachcomber';
+  const username =
+    context.username ?? (await reddit.getCurrentUsername()) ?? 'a beachcomber';
   return { userId, username };
 }
 
-async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<Record<string, unknown>> {
+async function readJson(c: {
+  req: { json: () => Promise<unknown> };
+}): Promise<Record<string, unknown>> {
   try {
     const body = await c.req.json();
-    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    return typeof body === 'object' && body !== null
+      ? (body as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -59,12 +84,18 @@ async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<R
 api.get('/init', async (c) => {
   const { postId } = context;
   if (!postId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Open Tidemark from its post.' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Open Tidemark from its post.' },
+      400
+    );
   }
   const today = utcToday();
   const date = await postDate(postId);
   if (date > today) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'This tide has not come in yet.' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'This tide has not come in yet.' },
+      400
+    );
   }
   const player = await currentPlayer();
   const view = await initView(redisStore, { date, today, player });
@@ -90,7 +121,11 @@ api.post('/commit', async (c) => {
   const player = await currentPlayer();
   if (!player) {
     return c.json<CommitResponse>(
-      { type: 'commit', status: 'rejected', message: 'Log in to Reddit to record today\u2019s tide.' },
+      {
+        type: 'commit',
+        status: 'rejected',
+        message: 'Log in to Reddit to record today\u2019s tide.',
+      },
       401
     );
   }
@@ -104,6 +139,9 @@ api.post('/commit', async (c) => {
     tides: body.tides,
     now: Date.now(),
   });
+  if (res.status === 'accepted') {
+    await applyStreakFlair(player.username, res.streak);
+  }
   return c.json<CommitResponse>(res, res.status === 'rejected' ? 400 : 200);
 });
 
@@ -112,23 +150,46 @@ api.post('/share-comment', async (c) => {
   const player = await currentPlayer();
   if (!postId || !player) {
     return c.json<ShareCommentResponse>(
-      { type: 'share', status: 'error', message: 'Log in to Reddit to share your tide.' },
+      {
+        type: 'share',
+        status: 'error',
+        message: 'Log in to Reddit to share your tide.',
+      },
       401
     );
   }
   const date = await postDate(postId);
-  const prepared = await prepareShare(redisStore, { date, today: utcToday(), player });
+  const prepared = await prepareShare(redisStore, {
+    date,
+    today: utcToday(),
+    player,
+  });
   if (!prepared.ok) {
-    return c.json<ShareCommentResponse>({ type: 'share', status: 'error', message: prepared.message }, 400);
+    return c.json<ShareCommentResponse>(
+      { type: 'share', status: 'error', message: prepared.message },
+      400
+    );
   }
   try {
-    await reddit.submitComment({ id: postId, text: prepared.text, runAs: 'USER' });
-    return c.json<ShareCommentResponse>({ type: 'share', status: 'ok', text: prepared.text });
+    await reddit.submitComment({
+      id: postId,
+      text: prepared.text,
+      runAs: 'USER',
+    });
+    return c.json<ShareCommentResponse>({
+      type: 'share',
+      status: 'ok',
+      text: prepared.text,
+    });
   } catch (error) {
     console.error('share-comment failed', error);
     await undoShare(redisStore, date, player.userId);
     return c.json<ShareCommentResponse>(
-      { type: 'share', status: 'error', message: 'Reddit did not take the comment. Try again in a moment.' },
+      {
+        type: 'share',
+        status: 'error',
+        message: 'Reddit did not take the comment. Try again in a moment.',
+      },
       502
     );
   }
@@ -144,13 +205,22 @@ api.post('/shell', async (c) => {
   const player = await currentPlayer();
   if (!player) {
     return c.json<ShellResponse>(
-      { type: 'shell', status: 'error', message: 'Log in to Reddit to leave a shell.' },
+      {
+        type: 'shell',
+        status: 'error',
+        message: 'Log in to Reddit to leave a shell.',
+      },
       401
     );
   }
   const body = await readJson(c);
   const stampId = typeof body.stampId === 'string' ? body.stampId : '';
   const date = await postDate(context.postId);
-  const res = await leaveShell(redisStore, { date, today: utcToday(), stampId, player });
+  const res = await leaveShell(redisStore, {
+    date,
+    today: utcToday(),
+    stampId,
+    player,
+  });
   return c.json<ShellResponse>(res, res.status === 'ok' ? 200 : 400);
 });

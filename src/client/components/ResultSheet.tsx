@@ -1,5 +1,6 @@
 import type { CommunityStats, OfficialResult } from '../../shared/api';
 import type { Puzzle } from '../../shared/engine';
+import { streakFlairText } from '../../shared/service';
 import { Histogram } from './Histogram';
 
 export type ResultSheetProps = {
@@ -24,7 +25,11 @@ function Stars({ count }: { count: number }) {
   return (
     <div className="stars" aria-label={`${count} of 3 stars`}>
       {[0, 1, 2].map((i) => (
-        <span key={i} className={i < count ? 'star on' : 'star'} style={{ animationDelay: `${i * 140}ms` }}>
+        <span
+          key={i}
+          className={i < count ? 'star on' : 'star'}
+          style={{ animationDelay: `${i * 140}ms` }}
+        >
           {i < count ? '\u2726' : '\u2727'}
         </span>
       ))}
@@ -51,11 +56,19 @@ export function ResultSheet(props: ResultSheetProps) {
         aria-label={headline}
         onClick={(event) => event.stopPropagation()}
       >
-        <button type="button" className="sheet-close" aria-label="Back to the beach" onClick={props.onClose}>
+        <button
+          type="button"
+          className="sheet-close"
+          aria-label="Back to the beach"
+          onClick={props.onClose}
+        >
           ×
         </button>
         <h2>{headline}</h2>
         <Stars count={stars} />
+        {shown ? (
+          <p className="result-flair">{streakFlairText(props.streak)}</p>
+        ) : null}
         <dl className="result-facts">
           <div>
             <dt>Shovels</dt>
@@ -79,21 +92,30 @@ export function ResultSheet(props: ResultSheetProps) {
           ) : null}
         </dl>
 
-        {saving ? <p className="sheet-note">Recording today&apos;s tide…</p> : null}
+        {saving ? (
+          <p className="sheet-note">Recording today&apos;s tide…</p>
+        ) : null}
         {practice && official ? (
           <p className="sheet-note">
-            Your official tide today: {official.moves} shovels, {official.stars} star
-            {official.stars === 1 ? '' : 's'}. Practice runs don&apos;t change it.
+            Your official tide today: {official.moves} shovels, {official.stars}{' '}
+            star
+            {official.stars === 1 ? '' : 's'}. Practice runs don&apos;t change
+            it.
           </p>
         ) : null}
         {archive ? (
-          <p className="sheet-note">This tide has gone out. Today&apos;s tide is in the newest post.</p>
+          <p className="sheet-note">
+            This tide has gone out. Today&apos;s tide is in the newest post.
+          </p>
         ) : null}
 
         {!archive ? (
           <>
             <h3 className="sheet-sub">
-              How the beach dug today <span>{stats.players} tide{stats.players === 1 ? '' : 's'}</span>
+              How the beach dug today{' '}
+              <span>
+                {stats.players} tide{stats.players === 1 ? '' : 's'}
+              </span>
             </h3>
             <Histogram stats={stats} par={puzzle.par} mine={official?.moves} />
           </>
@@ -111,7 +133,11 @@ export function ResultSheet(props: ResultSheetProps) {
             </button>
           ) : null}
           {!archive ? (
-            <button type="button" className="coast-btn" onClick={props.onCoastline}>
+            <button
+              type="button"
+              className="coast-btn"
+              onClick={props.onCoastline}
+            >
               Walk the coastline
             </button>
           ) : null}

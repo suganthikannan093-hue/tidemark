@@ -34,7 +34,12 @@ async function main() {
   // The client never sees the solution; the preview can, for screenshots.
   const presolve =
     params.get('solve') === '1'
-      ? generatePuzzle(date, init.heritage ? { heritageRocks: [{ x: init.heritage.x, y: init.heritage.y }] } : {}).solution
+      ? generatePuzzle(
+          date,
+          init.heritage
+            ? { heritageRocks: [{ x: init.heritage.x, y: init.heritage.y }] }
+            : {}
+        ).solution
       : undefined;
 
   const root = document.getElementById('root');
@@ -60,7 +65,10 @@ async function main() {
       <GameApp
         client={client}
         {...(presolve ? { presolve } : {})}
-        {...(params.get('sheet') === 'coast' ? { openSheet: 'coast' as const } : {})}
+        {...(params.get('sheet') === 'coast'
+          ? { openSheet: 'coast' as const }
+          : {})}
+        {...(params.get('hints') === '1' ? { forceHints: true } : {})}
       />
     </StrictMode>
   );
