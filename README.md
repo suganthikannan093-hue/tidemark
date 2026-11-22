@@ -6,29 +6,31 @@ It is built for redditors who like a short, shared daily puzzle — something yo
 
 ## How to play
 
-1. Look at **Today’s mark**, the little chart at the top (or hold the chart over the beach itself).
+1. Look at **Today’s mark**, the little chart at the top. **Hold chart** traces it over the beach.
 2. Choose **Dig** to lower a dune into a channel, or **Raise** to build a dune back up. Rocks cannot be moved.
-3. Each stroke costs one shovel. The day’s **par** is the fewest strokes that still work; you also have a small **budget** above par.
-4. Press **Call the tide**. Water floods through connected channels from the sea at the bottom. It does not leak through corners, and it stops at dunes and rocks.
-5. If the wet sand matches the mark, you have solved the tide. Three stars means you did it at or under par. You can **practice** as many times as you like.
-6. **Commit today’s tide** once you are happy — only one official commit per day. That score is the one that counts.
-7. **Share as a comment** is a separate, optional button. It posts your result card as you, and only when you press it.
+3. Each stroke costs one shovel. The day’s **par** is the fewest strokes that work; the shovel **budget** is a little above par.
+4. Press **Call the tide**. Water floods up from the sea at the bottom through every connected low cell. It does not leak through corners, and it stops at dunes and rocks.
+5. If the wet sand matches the mark, the sea has drawn it. Your **first matching tide of the day is your official result**: shovels used, stars, and which tide it was (first tide, second tide…). Three stars means at or under par.
+6. If the tide misses, the beach shows the cells that flooded past the mark and the ones still dry. **Let the sea recede**, adjust, and call it again. Every call counts toward your tide number.
+7. The result sheet shows how everyone dug today (a shovel-count histogram with your bar highlighted), your streak, and two next steps: **Share as a comment** and **Walk the coastline**.
 
-Undo and Reset are always available while you are still editing. If a practice tide misses, let the sea recede, look at the spills (water that went too far) and the dry cells that should have been wet, and try another cut.
+After your official tide you can keep playing for fun; practice runs never change the record. Older Tidemark posts stay playable as archive puzzles, but only today’s post records results.
 
-Difficulty rises through the week: Monday is a short first-tide on a small beach; Friday and the weekend use larger beaches and a tighter shovel budget.
+Difficulty rises through the week: Monday is a small beach; Friday and the weekend are larger with a tighter shovel budget.
 
-## What comes with the beach
+## The community layer
 
-**Community Coastline.** Official solves will appear as stamps on a shared shore. Other players can leave a seashell on a stamp they like. Yesterday’s most-liked stamp becomes a rock in today’s beach, so the community literally changes tomorrow’s puzzle.
+**Community Coastline.** Every official tide leaves a stamp on today’s shore: a small copy of the beach showing exactly where that player dug and raised. Everyone draws the same mark, so the stamps show how differently people got there. Each player has **three seashells a day** to leave on other people’s stamps.
 
-**Stencil Shed.** Players can design marks of their own (the shape only). A server-side solver rejects any mark the tide cannot paint, so every published community puzzle is solvable.
+**Heritage rock.** At midnight UTC the most-shelled stamp of the day leaves a rock on tomorrow’s beach, at the cell of that player’s final stroke. The rock is ringed in gold and credited (“left by u/name’s stamp yesterday”), so the community literally shapes the next puzzle. The generator re-certifies the new beach, so it is always solvable.
 
-**Daily post.** A scheduler posts the new tide at midnight UTC, using a date seed, so the beach does not need a human to go live.
+**Share as a comment.** A separate button posts your result to the post’s comments as you, only when you press it, and once per day. The server writes the comment from your recorded result (stars, shovels vs par, tide number, streak, and the day’s mark as a small grid), so it never spoils anyone’s strokes and cannot be edited into something else.
 
-Those community pieces are scaffolded in this version. The puzzle engine, the playable beach, practice and official commits (saved locally for now, and on the server once the app is installed) are in place.
+**Daily post.** A scheduler posts the new tide at 00:00 UTC. The day’s puzzle is generated from the date (plus any heritage rock) once and frozen in Redis, so everyone plays exactly the same beach. The solution never leaves the server, and the server replays and checks every submitted stroke before recording a result.
 
-Tidemark is self-contained. It does not call the open web and it does not use a language model. The only data it keeps is a Reddit user id, a username, scores, streaks, coastline stamps, and puzzle shapes. No email, real name, or other personal information.
+**Coming next (milestone D):** the Stencil Shed, where players draw marks of their own and a server-side solver accepts only solvable ones.
+
+Tidemark is self-contained. It does not call the open web and it does not use a language model. It stores Reddit user ids, usernames, scores, streaks, strokes, shells, and puzzle shapes; no email, real name, or other personal information. Stamps are keyed by a one-way hash, so user ids are never sent to other players.
 
 ## Playing on Reddit
 
@@ -53,7 +55,7 @@ To play on your own machine without Reddit (useful while the Devvit CLI is not l
 npm run preview:local
 ```
 
-Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution, or `?view=splash` to see the feed card.
+Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local preview runs the same game service in the browser with an in-memory store. Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution, `?community=1` to add sample players to the coastline, `?heritage=1` to also seed yesterday (so a heritage rock appears), `?fresh=1` to forget local progress, `?sheet=coast` to open the coastline, or `?view=splash` to see the feed card. Sample players exist only in the preview.
 
 ### Devvit login and playtest (needs a browser)
 

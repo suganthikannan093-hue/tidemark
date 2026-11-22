@@ -1,122 +1,91 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyMove,
   cloneBeach,
-  formatResultCard,
-  generatePuzzle,
-  isDateString,
   simulateTide,
-  starCount,
   tryShovel,
-  utcToday,
   type Beach,
   type Move,
   type Puzzle,
-  type StarCount,
   type TideResult,
   type Tool,
 } from '../../shared/engine';
 
-const STORAGE_PREFIX = 'tidemark:official:';
-
 export type Phase = 'edit' | 'flowing' | 'settled';
 
-export type OfficialLocal = {
-  date: string;
-  moves: number;
-  par: number;
-  stars: StarCount;
-  matched: true;
-};
-
 type Session = {
-  date: string;
-  autoSolve: boolean;
+  key: string;
   beach: Beach;
   history: Beach[];
   moves: Move[];
   phase: Phase;
   tide: TideResult | null;
   status: string;
-  official: OfficialLocal | undefined;
-  copied: boolean;
+  /** Times the tide was called today, kept across reloads. */
+  tides: number;
 };
 
-function readOfficial(date: string): OfficialLocal | undefined {
-  if (typeof localStorage === 'undefined') {
-    return undefined;
-  }
+const TIDES_PREFIX = 'tidemark:tides:';
+
+function readTides(date: string): number {
   try {
-    const raw = localStorage.getItem(STORAGE_PREFIX + date);
-    if (!raw) {
-      return undefined;
-    }
-    return JSON.parse(raw) as OfficialLocal;
+    return parseInt(localStorage.getItem(TIDES_PREFIX + date) ?? '0', 10) || 0;
   } catch {
-    return undefined;
+    return 0;
   }
 }
 
-function writeOfficial(result: OfficialLocal): void {
-  if (typeof localStorage === 'undefined') {
-    return;
+function writeTides(date: string, tides: number): void {
+  try {
+    localStorage.setItem(TIDES_PREFIX + date, String(tides));
+  } catch {
+    // Storage can be unavailable inside some webviews.
   }
-  localStorage.setItem(STORAGE_PREFIX + result.date, JSON.stringify(result));
 }
 
-function parseDateParam(): string | undefined {
-  if (typeof window === 'undefined') {
-    return undefined;
-  }
-  const value = new URLSearchParams(window.location.search).get('date');
-  if (value && isDateString(value)) {
-    return value;
-  }
-  return undefined;
-}
-
-function freshSession(puzzle: Puzzle, autoSolve: boolean): Session {
+function freshSession(puzzle: Puzzle, presolve: readonly Move[] | undefined, key: string): Session {
   let beach = cloneBeach(puzzle.beach);
-  let moves: Move[] = [];
-  if (autoSolve) {
-    for (const move of puzzle.solution) {
-      beach = applyMove(beach, move);
-    }
-    moves = puzzle.solution.map((move) => ({ x: move.x, y: move.y, action: move.action }));
+  const moves: Move[] = [];
+  for (const move of presolve ?? []) {
+    beach = applyMove(beach, move);
+    moves.push({ x: move.x, y: move.y, action: move.action });
   }
   return {
-    date: puzzle.date,
-    autoSolve,
+    key,
     beach,
     history: [],
     moves,
     phase: 'edit',
     tide: null,
     status: '',
-    official: readOfficial(puzzle.date),
-    copied: false,
+    tides: readTides(puzzle.date),
   };
 }
 
+export type Settled = { matched: boolean; moves: Move[]; tides: number };
+
 export type GameOptions = {
-  date?: string;
-  /** Apply the optimal solution immediately (preview / screenshots). */
-  autoSolve?: boolean;
+  puzzle: Puzzle;
+  /** Called once each time a tide finishes flowing. */
+  onSettle?: (settled: Settled) => void;
+  /** Strokes to apply immediately (preview screenshots only). */
+  presolve?: readonly Move[];
 };
 
-export function useGame(options: GameOptions = {}) {
-  const date = options.date ?? parseDateParam() ?? utcToday();
-  const autoSolve = options.autoSolve === true;
-  const puzzle: Puzzle = useMemo(() => generatePuzzle(date), [date]);
-
-  const [session, setSession] = useState<Session>(() => freshSession(puzzle, autoSolve));
+export function useGame({ puzzle, presolve, onSettle }: GameOptions) {
+  const onSettleRef = useRef(onSettle);
+  useEffect(() => {
+    onSettleRef.current = onSettle;
+  }, [onSettle]);
+  const key = `${puzzle.date}:${presolve?.length ?? 0}`;
+  const [session, setSession] = useState<Session>(() => freshSession(puzzle, presolve, key));
   const [tool, setTool] = useState<Tool>('dig');
   const [showGhost, setShowGhost] = useState(false);
   const flowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   let current = session;
-  if (session.date !== puzzle.date || session.autoSolve !== autoSolve) {
-    current = freshSession(puzzle, autoSolve);
+  if (session.key !== key) {
+    current = freshSession(puzzle, presolve, key);
     setSession(current);
   }
 
@@ -161,11 +130,8 @@ export function useGame(options: GameOptions = {}) {
 
   const undo = useCallback(() => {
     setSession((prev) => {
-      if (prev.phase !== 'edit' || prev.history.length === 0) {
-        return prev;
-      }
       const previous = prev.history[prev.history.length - 1];
-      if (!previous) {
+      if (prev.phase !== 'edit' || !previous) {
         return prev;
       }
       return {
@@ -182,7 +148,7 @@ export function useGame(options: GameOptions = {}) {
     if (flowTimer.current) {
       clearTimeout(flowTimer.current);
     }
-    setSession(freshSession(puzzle, false));
+    setSession((prev) => ({ ...freshSession(puzzle, undefined, prev.key), status: 'A fresh beach.' }));
   }, [puzzle]);
 
   const recede = useCallback(() => {
@@ -193,114 +159,46 @@ export function useGame(options: GameOptions = {}) {
       ...prev,
       phase: 'edit',
       tide: null,
-      status: 'The sea recedes. Try another cut.',
+      status: prev.tide?.matches ? 'The sea recedes. Dig for fun.' : 'The sea recedes. Try another cut.',
     }));
   }, []);
 
   const callTide = useCallback(() => {
     setSession((prev) => {
-      if (prev.phase === 'flowing') {
+      if (prev.phase !== 'edit') {
         return prev;
       }
       const result = simulateTide(prev.beach, puzzle.stencil);
       const maxDist = result.distance.reduce((max, d) => Math.max(max, d), 0);
-      const duration = Math.min(1600, 420 + maxDist * 90);
+      const duration = Math.min(1700, 480 + maxDist * 90);
+      const tides = prev.tides + 1;
+      writeTides(puzzle.date, tides);
       if (flowTimer.current) {
         clearTimeout(flowTimer.current);
       }
+      const settled: Settled = { matched: result.matches, moves: prev.moves, tides };
       flowTimer.current = setTimeout(() => {
+        onSettleRef.current?.(settled);
         setSession((later) => {
           if (later.phase !== 'flowing') {
             return later;
           }
           const matched = later.tide?.matches === true;
-          const missSpill = later.tide?.extra.length ?? 0;
-          const missDry = later.tide?.missing.length ?? 0;
+          const spills = later.tide?.extra.length ?? 0;
+          const dry = later.tide?.missing.length ?? 0;
           const status = matched
             ? later.moves.length <= puzzle.par
               ? 'The sea drew the mark, on par.'
               : 'The sea drew the mark.'
-            : `The tide missed — ${missSpill} spill${missSpill === 1 ? '' : 's'}, ${missDry} still dry.`;
+            : missMessage(spills, dry);
           return { ...later, phase: 'settled', status };
         });
       }, duration);
-      return {
-        ...prev,
-        tide: result,
-        phase: 'flowing',
-        status: 'The tide is coming in…',
-      };
+      return { ...prev, tide: result, phase: 'flowing', status: 'The tide is coming in\u2026', tides };
     });
-  }, [puzzle.par, puzzle.stencil]);
-
-  const commitOfficial = useCallback(() => {
-    setSession((prev) => {
-      if (!prev.tide?.matches || prev.official) {
-        return prev;
-      }
-      if (prev.moves.length > puzzle.budget) {
-        return prev;
-      }
-      const stars = starCount(prev.moves.length, puzzle.par, puzzle.budget, true);
-      const official: OfficialLocal = {
-        date: puzzle.date,
-        moves: prev.moves.length,
-        par: puzzle.par,
-        stars,
-        matched: true,
-      };
-      writeOfficial(official);
-      return { ...prev, official, status: "Today's tide is committed." };
-    });
-  }, [puzzle.budget, puzzle.date, puzzle.par]);
-
-  const card = useMemo(() => {
-    if (!current.tide?.matches) {
-      return undefined;
-    }
-    return formatResultCard({
-      date: puzzle.date,
-      moves: current.moves.length,
-      par: puzzle.par,
-      budget: puzzle.budget,
-      matched: true,
-      stencil: puzzle.stencil,
-      practice: current.official === undefined,
-    });
-  }, [
-    current.moves.length,
-    current.official,
-    current.tide,
-    puzzle.budget,
-    puzzle.date,
-    puzzle.par,
-    puzzle.stencil,
-  ]);
-
-  const shareText = useCallback(async () => {
-    const text = card?.text;
-    if (!text) {
-      return false;
-    }
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        setSession((prev) => ({
-          ...prev,
-          copied: true,
-          status: 'Result copied. On Reddit, “Share as a comment” will post it as you.',
-        }));
-        return true;
-      }
-    } catch {
-      // fall through
-    }
-    setSession((prev) => ({ ...prev, status: 'Copy is unavailable in this browser.' }));
-    return false;
-  }, [card]);
+  }, [puzzle.date, puzzle.par, puzzle.stencil]);
 
   return {
-    date,
     puzzle,
     beach: current.beach,
     tool,
@@ -309,41 +207,31 @@ export function useGame(options: GameOptions = {}) {
     shovelsLeft,
     phase: current.phase,
     tide: current.tide,
+    tides: current.tides,
     showGhost,
     setShowGhost,
-    official: current.official,
     status: current.status,
-    copied: current.copied,
-    card,
     canEdit,
     shovel,
     undo,
     reset,
     recede,
     callTide,
-    commitOfficial,
-    shareText,
   } as const;
 }
+
+function missMessage(spills: number, dry: number): string {
+  const parts: string[] = [];
+  if (spills > 0) parts.push(`${spills} cell${spills === 1 ? '' : 's'} flooded past the mark`);
+  if (dry > 0) parts.push(`${dry} still dry`);
+  return `The tide missed: ${parts.join(', ')}.`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function weekdayLabel(date: string, weekday: string): string {
   const day = Number(date.slice(8, 10));
   const month = Number(date.slice(5, 7));
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  const monthName = months[month - 1] ?? '';
-  const pretty = weekday.charAt(0).toUpperCase() + weekday.slice(1);
-  return `${pretty} ${day} ${monthName}`;
+  const pretty = weekday.charAt(0).toUpperCase() + weekday.slice(1, 3);
+  return `${pretty} ${day} ${MONTHS[month - 1] ?? ''}`;
 }

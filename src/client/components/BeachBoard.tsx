@@ -1,4 +1,4 @@
-import { idx, type Beach, type Stencil, type TideResult } from '../../shared/engine';
+import { idx, type Beach, type Point, type Stencil, type TideResult } from '../../shared/engine';
 
 export type BeachBoardProps = {
   beach: Beach;
@@ -6,6 +6,8 @@ export type BeachBoardProps = {
   tide: TideResult | null;
   phase: 'edit' | 'flowing' | 'settled';
   showGhost: boolean;
+  /** Yesterday's community rock, if any. */
+  heritage?: Point | undefined;
   onTap: (x: number, y: number) => void;
 };
 
@@ -15,6 +17,7 @@ export function BeachBoard({
   tide,
   phase,
   showGhost,
+  heritage,
   onTap,
 }: BeachBoardProps) {
   const wet = tide?.wet;
@@ -38,6 +41,7 @@ export function BeachBoard({
         const isThirsty =
           phase === 'settled' && tide?.missing.some((p) => p.x === cell.x && p.y === cell.y);
         const dist = tide?.distance[i] ?? -1;
+        const isHeritage = heritage !== undefined && heritage.x === cell.x && heritage.y === cell.y;
         const classes = [
           'cell',
           cell.kind === 'rock' ? 'rock' : cell.height === 'low' ? 'channel' : 'dune',
@@ -46,11 +50,14 @@ export function BeachBoard({
           isThirsty ? 'thirsty' : '',
           showGhost ? 'ghost-on' : '',
           isMark ? 'mark' : '',
+          isHeritage ? 'heritage' : '',
         ]
           .filter(Boolean)
           .join(' ');
 
-        const label = describeCell(cell.kind, cell.height, isMark, isWet === true, isSpill === true);
+        const label = isHeritage
+          ? 'Community rock, left by yesterday\u2019s favourite stamp'
+          : describeCell(cell.kind, cell.height, isMark, isWet === true, isSpill === true);
         const delay = isWet && dist >= 0 ? `${dist * 90}ms` : '0ms';
 
         if (cell.kind === 'rock') {

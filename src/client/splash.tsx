@@ -5,8 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { generatePuzzle, utcToday } from '../shared/engine';
 import { SplashView } from './components/SplashView';
-
-const puzzle = generatePuzzle(utcToday());
+import { redditClient } from './net/tideClient';
 
 function onPlay(event: MouseEvent<HTMLButtonElement>) {
   void import('@devvit/web/client')
@@ -22,7 +21,11 @@ const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <SplashView puzzle={puzzle} onPlay={onPlay} />
+      <SplashView
+        fallbackPuzzle={generatePuzzle(utcToday())}
+        load={() => redditClient.init()}
+        onPlay={onPlay}
+      />
     </StrictMode>
   );
 }

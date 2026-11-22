@@ -1,16 +1,219 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CoastlineResponse, InitResponse, OfficialResult } from '../shared/api';
+import type { Move } from '../shared/engine';
 import { BeachBoard, MiniMark } from './components/BeachBoard';
-import { ResultCard } from './components/ResultCard';
+import { CoastlineSheet, ShellIcon } from './components/CoastlineSheet';
+import { ResultSheet } from './components/ResultSheet';
 import { SeaWaves } from './components/SeaWaves';
-import { useGame, weekdayLabel, type GameOptions } from './hooks/useGame';
+import { useGame, weekdayLabel, type Settled } from './hooks/useGame';
+import { NoServerError, type TideClient } from './net/tideClient';
 
-export type GameAppProps = GameOptions & {
-  username?: string;
-  onShareComment?: (text: string) => Promise<boolean> | boolean;
+export type GameAppProps = {
+  client: TideClient;
+  /** Used when the first client cannot reach its server (opened outside Reddit). */
+  fallback?: () => TideClient;
+  /** Preview only: strokes to apply at load. */
+  presolve?: readonly Move[];
+  /** Preview only: open a sheet at load. */
+  openSheet?: 'coast';
 };
 
-export function GameApp({ username, onShareComment, ...options }: GameAppProps) {
-  const game = useGame(options);
-  const { puzzle, moves, shovelsLeft, official, tide, phase, card } = game;
+type Boot =
+  | { state: 'loading' }
+  | { state: 'ready'; init: InitResponse; client: TideClient }
+  | { state: 'error'; message: string };
+
+export function GameApp({ client, fallback, presolve, openSheet }: GameAppProps) {
+  const [boot, setBoot] = useState<Boot>({ state: 'loading' });
+
+  useEffect(() => {
+    let cancelled = false;
+    const start = async () => {
+      try {
+        const init = await client.init();
+        if (!cancelled) setBoot({ state: 'ready', init, client });
+      } catch (error) {
+        if (fallback && error instanceof NoServerError) {
+          const local = fallback();
+          try {
+            const init = await local.init();
+            if (!cancelled) setBoot({ state: 'ready', init, client: local });
+            return;
+          } catch {
+            // fall through to the error screen
+          }
+        }
+        if (!cancelled) {
+          setBoot({ state: 'error', message: error instanceof Error ? error.message : 'The tide chart would not load.' });
+        }
+      }
+    };
+    void start();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, fallback]);
+
+  if (boot.state === 'loading') {
+    return (
+      <div className="tide-app boot">
+        <h1 className="wordmark">Tidemark</h1>
+        <p className="boot-line">Reading today&apos;s tide chart…</p>
+      </div>
+    );
+  }
+  if (boot.state === 'error') {
+    return (
+      <div className="tide-app boot">
+        <h1 className="wordmark">Tidemark</h1>
+        <p className="boot-line">{boot.message}</p>
+      </div>
+    );
+  }
+  return (
+    <Beach
+      init={boot.init}
+      client={boot.client}
+      {...(presolve ? { presolve } : {})}
+      {...(openSheet ? { openSheet } : {})}
+    />
+  );
+}
+
+type Sheet = 'none' | 'result' | 'coast';
+
+function Beach({
+  init,
+  client,
+  presolve,
+  openSheet,
+}: {
+  init: InitResponse;
+  client: TideClient;
+  presolve?: readonly Move[];
+  openSheet?: 'coast';
+}) {
+  const [official, setOfficial] = useState<OfficialResult | undefined>(init.official);
+  const [streak, setStreak] = useState(init.streak);
+  const [stats, setStats] = useState(init.stats);
+  const [shared, setShared] = useState(init.shared);
+  const [sharing, setSharing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [practice, setPractice] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(openSheet === 'coast' ? 'coast' : 'none');
+  const [coast, setCoast] = useState<CoastlineResponse | undefined>();
+  const [coastLoading, setCoastLoading] = useState(false);
+  const [toast, setToast] = useState<string | undefined>();
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const say = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(undefined), 2800);
+  }, []);
+
+  const puzzle = init.puzzle;
+  const officialRef = useRef(official);
+  useEffect(() => {
+    officialRef.current = official;
+  }, [official]);
+
+  // When a tide settles on the mark: open the result, and record the first one officially.
+  const onSettle = useCallback(
+    (settled: Settled) => {
+      if (!settled.matched) return;
+      const alreadyOfficial = officialRef.current !== undefined;
+      setPractice(alreadyOfficial);
+      setSheet('result');
+      if (alreadyOfficial || !init.isToday) return;
+      setSaving(true);
+      void client
+        .commit(puzzle.date, settled.moves, settled.tides)
+        .then((res) => {
+          if (res.status === 'rejected') {
+            say(res.message);
+            return;
+          }
+          officialRef.current = res.result;
+          setOfficial(res.result);
+          setStreak(res.streak);
+          setStats(res.stats);
+        })
+        .catch(() => say('Could not reach the harbour. Your tide was not recorded; try again.'))
+        .finally(() => setSaving(false));
+    },
+    [client, init.isToday, puzzle.date, say]
+  );
+
+  const game = useGame(
+    presolve ? { puzzle, presolve, onSettle } : { puzzle, onSettle }
+  );
+  const { moves, phase, tide } = game;
+
+  const loadCoast = useCallback(async () => {
+    setCoastLoading(true);
+    try {
+      setCoast(await client.coastline());
+    } catch {
+      say('The coastline is out of reach right now.');
+    } finally {
+      setCoastLoading(false);
+    }
+  }, [client, say]);
+
+  const openCoast = useCallback(() => {
+    setSheet('coast');
+    void loadCoast();
+  }, [loadCoast]);
+
+  useEffect(() => {
+    if (openSheet !== 'coast') return;
+    void client.coastline().then(setCoast, () => undefined);
+  }, [openSheet, client]);
+
+  const share = useCallback(() => {
+    setSharing(true);
+    void client
+      .share(puzzle.date)
+      .then((res) => {
+        if (res.status === 'ok') {
+          setShared(true);
+          say(client.mode === 'reddit' ? 'Posted to the comments as you.' : 'Result copied to your clipboard.');
+        } else {
+          say(res.message);
+        }
+      })
+      .catch(() => say('Sharing failed. Try again in a moment.'))
+      .finally(() => setSharing(false));
+  }, [client, puzzle.date, say]);
+
+  const giveShell = useCallback(
+    (stampId: string) => {
+      void client
+        .shell(puzzle.date, stampId)
+        .then((res) => {
+          if (res.status === 'error') {
+            say(res.message);
+            return;
+          }
+          setCoast((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  shellsLeft: res.shellsLeft,
+                  stamps: prev.stamps.map((s) =>
+                    s.id === stampId ? { ...s, shells: res.shells, shelledByMe: true } : s
+                  ),
+                }
+              : prev
+          );
+          say(res.shellsLeft > 0 ? `Shell left. ${res.shellsLeft} to give.` : 'Last shell given for today.');
+        })
+        .catch(() => say('The shell slipped away. Try again.'));
+    },
+    [client, puzzle.date, say]
+  );
+
   const overPar = moves.length > puzzle.par;
   const seaCaption =
     phase === 'flowing'
@@ -19,20 +222,16 @@ export function GameApp({ username, onShareComment, ...options }: GameAppProps) 
         ? 'The mark is drawn'
         : phase === 'settled'
           ? 'The tide missed the mark'
-          : 'The southern sea';
+          : 'The sea is below';
 
-  const handleShare = () => {
-    void (async () => {
-      if (card && onShareComment) {
-        const posted = await onShareComment(card.text);
-        if (posted) {
-          return;
-        }
-      }
-      await game.shareText();
-    })();
-  };
-
+  const firstVisit = !official && game.tides === 0 && moves.length === 0 && phase === 'edit';
+  const status =
+    game.status ||
+    (firstVisit
+      ? 'Tap a dune to dig a channel. The sea floods up through every connected channel.'
+      : official && phase === 'edit'
+        ? `Today\u2019s tide is recorded: ${official.moves} shovels, ${official.stars} star${official.stars === 1 ? '' : 's'}.`
+        : '');
   const statusClass =
     phase === 'settled' && tide?.matches
       ? 'status-line match'
@@ -40,39 +239,50 @@ export function GameApp({ username, onShareComment, ...options }: GameAppProps) 
         ? 'status-line miss'
         : 'status-line';
 
+  const shareLabel = shared
+    ? client.mode === 'reddit'
+      ? 'Shared in the comments'
+      : 'Copied'
+    : sharing
+      ? 'Sharing…'
+      : client.mode === 'reddit'
+        ? 'Share as a comment'
+        : 'Copy my result';
+
   return (
     <div className="tide-app">
       <header className="top-bar">
         <h1 className="wordmark">Tidemark</h1>
-        <div className="date-chip" title={username ? `${weekdayLabel(puzzle.date, puzzle.weekday)} · ${username}` : weekdayLabel(puzzle.date, puzzle.weekday)}>
-          {weekdayLabel(puzzle.date, puzzle.weekday)}
+        <div className="chips">
+          {streak > 0 ? (
+            <span className="streak-chip" title={`Best streak: ${Math.max(streak, init.bestStreak)} days`}>
+              Streak {streak}
+            </span>
+          ) : null}
+          <span className="date-chip">{weekdayLabel(puzzle.date, puzzle.weekday)}</span>
         </div>
       </header>
+
+      {!init.isToday ? (
+        <p className="archive-banner">This tide went out on {weekdayLabel(puzzle.date, puzzle.weekday)}. Play it for fun; today&apos;s tide is in the newest post.</p>
+      ) : null}
 
       <div className="plaque-row">
         <div className="plaque">
           <MiniMark stencil={puzzle.stencil} />
           <div>
             <p className="plaque-label">Today&apos;s mark</p>
-            <div className="stats" style={{ textAlign: 'left' }}>
-              <span>
-                {puzzle.beach.width}×{puzzle.beach.height} beach
-              </span>
-            </div>
+            <p className="plaque-sub">Match it exactly</p>
           </div>
         </div>
-        <div className="plaque" style={{ flex: '0 0 auto', minWidth: 108 }}>
+        <div className="plaque shovel-plaque">
           <div className="stats">
             <span>
-              Shovels{' '}
-              <strong className={overPar ? 'par-over' : ''}>
-                {moves.length}/{puzzle.budget}
-              </strong>
+              Shovels <strong className={overPar ? 'par-over' : ''}>{moves.length}/{puzzle.budget}</strong>
             </span>
             <span>
               Par <strong className={moves.length <= puzzle.par ? 'par-met' : ''}>{puzzle.par}</strong>
             </span>
-            <span>{shovelsLeft} left</span>
           </div>
         </div>
         <button
@@ -85,13 +295,21 @@ export function GameApp({ username, onShareComment, ...options }: GameAppProps) 
         </button>
       </div>
 
+      {init.heritage ? (
+        <p className="heritage-note">
+          <ShellIcon /> The ringed rock was left by u/{init.heritage.from}&apos;s stamp yesterday ({init.heritage.shells}{' '}
+          shell{init.heritage.shells === 1 ? '' : 's'}).
+        </p>
+      ) : null}
+
       <div className="board-wrap">
         <BeachBoard
           beach={game.beach}
           stencil={puzzle.stencil}
-          tide={game.tide}
-          phase={game.phase}
+          tide={tide}
+          phase={phase}
           showGhost={game.showGhost}
+          heritage={init.heritage}
           onTap={game.shovel}
         />
         <SeaWaves caption={seaCaption} />
@@ -99,73 +317,85 @@ export function GameApp({ username, onShareComment, ...options }: GameAppProps) 
 
       <div className="toolbar">
         <div className="tool-group" role="group" aria-label="Shovel">
-          <button
-            type="button"
-            className="tool"
-            aria-pressed={game.tool === 'dig'}
-            onClick={() => game.setTool('dig')}
-          >
+          <button type="button" className="tool" aria-pressed={game.tool === 'dig'} onClick={() => game.setTool('dig')}>
             Dig
           </button>
-          <button
-            type="button"
-            className="tool"
-            aria-pressed={game.tool === 'raise'}
-            onClick={() => game.setTool('raise')}
-          >
+          <button type="button" className="tool" aria-pressed={game.tool === 'raise'} onClick={() => game.setTool('raise')}>
             Raise
           </button>
         </div>
         <button type="button" className="ghost-btn" onClick={game.undo} disabled={!game.canEdit || moves.length === 0}>
           Undo
         </button>
-        <button type="button" className="ghost-btn" onClick={game.reset}>
+        <button type="button" className="ghost-btn" onClick={game.reset} disabled={phase === 'flowing'}>
           Reset
         </button>
-        {phase === 'settled' && !tide?.matches ? (
-          <button type="button" className="tide-btn" onClick={game.recede}>
-            Let the sea recede
-          </button>
+        {phase === 'settled' ? (
+          <div className="tide-row">
+            <button type="button" className="tide-btn secondary" onClick={game.recede}>
+              Let the sea recede
+            </button>
+            {tide?.matches ? (
+              <button type="button" className="tide-btn" onClick={() => setSheet('result')}>
+                See result
+              </button>
+            ) : null}
+          </div>
         ) : (
-          <button
-            type="button"
-            className="tide-btn"
-            onClick={game.callTide}
-            disabled={phase === 'flowing'}
-          >
+          <button type="button" className="tide-btn" onClick={game.callTide} disabled={phase === 'flowing'}>
             Call the tide
           </button>
         )}
       </div>
 
-      <p className={statusClass}>{game.status}</p>
+      <p className={statusClass} aria-live="polite">
+        {status}
+      </p>
 
-      {phase === 'settled' && tide?.matches && card && (
-        <ResultCard
-          title={official ? "Today's official tide" : 'The sea drew the mark'}
-          stars={card.stars}
-          body={card.text}
-          official={false}
-          alreadyOfficial={official !== undefined}
-          onCommit={game.commitOfficial}
-          onShare={handleShare}
-          onPractice={game.recede}
-          copied={game.copied}
+      {init.isToday ? (
+        <button type="button" className="coast-strip" onClick={openCoast}>
+          <strong>Today&apos;s coastline</strong>
+          <span>
+            {stats.players === 0
+              ? 'No stamps yet. Draw the mark to leave the first.'
+              : `${stats.players} stamp${stats.players === 1 ? '' : 's'} on the shore · ${stats.onPar} on par`}
+          </span>
+        </button>
+      ) : null}
+
+      {sheet === 'result' ? (
+        <ResultSheet
+          puzzle={puzzle}
+          moves={moves.length}
+          official={official}
+          practice={practice}
+          archive={!init.isToday}
+          saving={saving}
+          streak={streak}
+          stats={stats}
+          shared={shared}
+          sharing={sharing}
+          shareLabel={shareLabel}
+          onShare={share}
+          onCoastline={openCoast}
+          onClose={() => setSheet('none')}
         />
-      )}
-
-      {official && phase !== 'settled' && (
-        <p className="status-line match">
-          You have already committed today · {official.stars} star
-          {official.stars === 1 ? '' : 's'} · {official.moves} shovels.
-        </p>
-      )}
-
-      <div className="coast-strip">
-        <strong>Community coastline</strong>
-        Today&apos;s official stamps will gather here as a shared shore. A seashell
-        left on yesterday&apos;s favourite mark becomes a rock in tomorrow&apos;s beach.
-      </div>
+      ) : null}
+      {sheet === 'coast' ? (
+        <CoastlineSheet
+          puzzle={puzzle}
+          coast={coast}
+          loading={coastLoading}
+          canShell={official !== undefined}
+          onShell={giveShell}
+          onClose={() => setSheet('none')}
+        />
+      ) : null}
+      {toast ? (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      ) : null}
     </div>
   );
 }
