@@ -1,28 +1,30 @@
 import { reddit } from '@devvit/web/server';
-import { generatePuzzle, puzzleSummary, utcToday } from '../../shared/engine';
+import { puzzleSummary, utcToday } from '../../shared/engine';
+import { dailyPuzzle, keys, prettyDate } from '../../shared/service';
+import { redisStore } from './redisStore';
 
-export const createDailyPost = async (date: string = utcToday()) => {
-  const puzzle = generatePuzzle(date);
-  const title = `Tidemark · ${prettyDate(date)} — today's tide is in`;
+/**
+ * Posts the tide for a date once. Returns the existing post id when that
+ * day's tide is already up, so the scheduler, install trigger, and menu
+ * can all call this safely.
+ */
+export const ensureDailyPost = async (
+  date: string = utcToday()
+): Promise<{ postId: string; created: boolean }> => {
+  const existing = await redisStore.get(keys.post(date));
+  if (existing) {
+    return { postId: existing, created: false };
+  }
+  const { puzzle } = await dailyPuzzle(redisStore, date);
   const post = await reddit.submitCustomPost({
-    title,
+    title: `Tidemark \u00b7 ${prettyDate(date)} \u00b7 today\u2019s tide is in`,
+    postData: { date },
     textFallback: {
       text: `${puzzleSummary(puzzle)}\n\nOpen the post to dig channels, raise dunes, and call the tide.`,
     },
   });
-  return { post, puzzle };
+  await redisStore.set(keys.post(date), post.id);
+  await redisStore.set(keys.postDate(post.id), date);
+  return { postId: post.id, created: true };
 };
 
-function prettyDate(date: string): string {
-  const year = Number(date.slice(0, 4));
-  const month = Number(date.slice(5, 7));
-  const day = Number(date.slice(8, 10));
-  const utc = new Date(Date.UTC(year, month - 1, day));
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(utc);
-}
