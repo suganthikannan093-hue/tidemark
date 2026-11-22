@@ -1273,3 +1273,11 @@ button.coast-strip:hover {
 .tide-app > * {
   flex-shrink: 0;
 }
+
+.card-actions > button {
+  white-space: nowrap;
+}
+
+.card-actions > .again-btn {
+  flex-basis: 100%;
+}
