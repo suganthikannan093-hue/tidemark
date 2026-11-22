@@ -65,7 +65,7 @@ The Devvit CLI has to sign in through a Reddit OAuth page. That step was **not**
 2. A browser window opens to Reddit. Sign in as the app account, **u/CryptographerFew4094**, and authorise the Devvit CLI.
 3. The CLI writes a token to `~/.devvit/token`. Do not commit that file.
 4. Optionally set a test subreddit in `devvit.json` under `dev.subreddit`, or pass it when you playtest.
-5. Run `npm run dev` (that is `devvit playtest`). This uploads a private playtest build, creates a development subreddit if needed, and prints a Reddit URL. Refresh that URL to see changes.
+5. Run `npm run dev` (that is `devvit playtest`). This uploads a private playtest build, creates a development subreddit if needed, and prints a Reddit URL. Refresh that URL to see changes. The registered app slug is `tidemark231` (the slug `tidemark` was already taken); the private playtest subreddit is r/tidemark231_dev.
 6. When a build is ready to sit on Reddit but not yet public, run `npm run deploy` (`devvit upload`). This does **not** publish the app.
 7. `npm run launch` publishes the app for Reddit’s review. Do not run that until it is time to submit.
 
