@@ -2,7 +2,7 @@
 
 Official Devpost video is optional and should stay **under one minute** if submitted. Suganthi asked for a ~2–3 minute narrated review cut first; a 50-second official cut can be muxed from the same footage later.
 
-Prefer recording the public demo post in the new public showcase subreddit (once it exists) so judges see the real Reddit iframe. Until that sub is created, use the local preview (`npm run preview:local`). Do not use r/tidemark231_dev for the review video if you can avoid it. Do not publish the video, or submit on Devpost, until Suganthi OKs the finished cut.
+Prefer recording the public demo post so judges see the real Reddit iframe: https://www.reddit.com/r/tidemark231/comments/1y95isp/tidemark_mon_30_nov_the_tide_is_in/ (r/tidemark231). The local preview (`npm run preview:local`) is the fallback for weekend-banner and archived-splash cuts (30 Nov 2026 is a Monday). Do not use r/tidemark231_dev for the review video if you can avoid it. Do not publish the video, or submit on Devpost, until Suganthi OKs the finished cut.
 
 Local assets (not in git):
 

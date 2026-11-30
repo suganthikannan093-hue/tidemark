@@ -4,11 +4,13 @@
 
 **App listing:** https://developers.reddit.com/apps/tidemark231 (uploaded, **not** published — official rules ask entrants not to submit the app for publishing).
 
-**Demo subreddit / post:** _not created yet._ The Devvit CLI cannot create a subreddit. Suganthi approved a public showcase sub on 30 Nov 2026, 4:28 PM IST; it still has to be created in the browser, signed in as u/CryptographerFew4094, at https://www.reddit.com/subreddits/create. Preferred name: `tidemark231` (fallback `tidemark231_demo`). Type: Public. Keep it under 200 members. Do not flip r/tidemark231_dev to public. After it exists, install `tidemark231@0.0.5` only there (`devvit install r/tidemark231 tidemark231@0.0.5`) and create today's playable post. Optional: also install the official Devvit Dev Bot so organisers can join. Private playtest (login required, not for judges): https://www.reddit.com/r/tidemark231_dev/?playtest=tidemark231
+**Demo subreddit:** https://www.reddit.com/r/tidemark231/ (public, not mature, created 30 Nov 2026, 4:37 PM IST; u/CryptographerFew4094 is the moderator). Keep it under 200 members. Do not flip r/tidemark231_dev to public. Optional: also install the official Devvit Dev Bot so organisers can join.
+
+**Demo post (today, playable):** https://www.reddit.com/r/tidemark231/comments/1y95isp/tidemark_mon_30_nov_the_tide_is_in/ — title “Tidemark · Mon 30 Nov · the tide is in” (`t3_1y95isp`). Created 30 Nov 2026, 4:38:20 PM IST (Asia/Calcutta) by AppInstall of tidemark231@0.0.5. Confirmed in `devvit logs` and by an unauthenticated fetch of the listing and the post (subreddit_type public, not removed, robot-indexable). Private playtest (login required, not for judges): https://www.reddit.com/r/tidemark231_dev/?playtest=tidemark231
 
 **Video (optional; official limit under 1 minute):** a ~2 min 12 sec review cut was requested for Suganthi's review. ElevenLabs narration (Brooke, not a system voice) is saved locally at `/workspace/tidemark-demo/tidemark-demo-narration-brooke.mp3`. A 50-second official-cut narration (same voice, 47.9s) is at `/workspace/tidemark-demo/tidemark-demo-narration-50s-brooke.mp3`. Gameplay footage still needs a computerUse / box-desktop capture; the shot list is `/workspace/tidemark-demo/computeruse-record-brief.md`. Do not publish the video or submit on Devpost until she approves the finished cut.
 
-**Repository:** https://github.com/suganthikannan093-hue/tidemark (made public 30 Nov 2026, 4:30 PM IST; unauthenticated `git ls-remote` and clone of `main` at 80e1c54 both succeed).
+**Repository:** https://github.com/suganthikannan093-hue/tidemark (public since 30 Nov 2026, 4:30 PM IST; unauthenticated `git ls-remote` and clone succeed).
 
 **Feedback survey (optional, Feedback Award):** complete the official Developer Platform survey before the deadline.
 
