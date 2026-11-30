@@ -4,9 +4,12 @@ import {
   SHED_HEIGHT,
   SHED_SHELLS_PER_WEEK,
   SHED_WIDTH,
+  addUtcDays,
   buildCommunityPuzzle,
+  catchUpDailyPostsFor,
   communityPuzzleFor,
   createMemoryStore,
+  dailyPostTitle,
   dailyPuzzle,
   ensureDailyPostFor,
   featuredShedStencil,
@@ -15,10 +18,13 @@ import {
   listShed,
   placeShapeOnBoard,
   previousUtcDate,
+  requestShedReview,
   reviewShedStencil,
   shedAcceptsSubmissions,
   stencilIdFor,
   submitShedStencil,
+  takeShedReviewRequest,
+  utcDatesInclusive,
   weekMonday,
 } from './index';
 
@@ -28,6 +34,7 @@ const SUNDAY = '2026-12-06';
 const alice = { userId: 't2_alice', username: 'alice' };
 const bob = { userId: 't2_bob', username: 'bob' };
 const cara = { userId: 't2_cara', username: 'cara' };
+const dave = { userId: 't2_dave', username: 'dave' };
 
 /** A small sea-touching mark the solver will accept on the 8×8 shed board. */
 const MARK_A: Point[] = [
@@ -44,6 +51,13 @@ const MARK_B: Point[] = [
   { x: 2, y: 6 },
   { x: 2, y: 5 },
   { x: 3, y: 5 },
+];
+const MARK_C: Point[] = [
+  { x: 6, y: 7 },
+  { x: 7, y: 7 },
+  { x: 6, y: 6 },
+  { x: 7, y: 6 },
+  { x: 5, y: 6 },
 ];
 
 describe('week helpers', () => {
@@ -443,4 +457,244 @@ describe('share text for a community tide', () => {
 // Touch previousUtcDate so a week boundary stays obvious in this file.
 it('places Friday in the week that started the previous Monday', () => {
   expect(previousUtcDate(FRIDAY)).toBe('2026-12-03');
+});
+
+describe('shed shells from a second player', () => {
+  async function hangMarks(
+    store: ReturnType<typeof createMemoryStore>
+  ): Promise<{ aliceId: string; bobId: string; caraId: string }> {
+    await submitShedStencil(store, {
+      today: FRIDAY,
+      player: alice,
+      width: SHED_WIDTH,
+      height: SHED_HEIGHT,
+      shape: MARK_A,
+      now: 1,
+    });
+    await submitShedStencil(store, {
+      today: FRIDAY,
+      player: bob,
+      width: SHED_WIDTH,
+      height: SHED_HEIGHT,
+      shape: MARK_B,
+      now: 2,
+    });
+    await submitShedStencil(store, {
+      today: FRIDAY,
+      player: cara,
+      width: SHED_WIDTH,
+      height: SHED_HEIGHT,
+      shape: MARK_C,
+      now: 3,
+    });
+    const week = weekMonday(FRIDAY);
+    return {
+      aliceId: stencilIdFor(week, alice.userId),
+      bobId: stencilIdFor(week, bob.userId),
+      caraId: stencilIdFor(week, cara.userId),
+    };
+  }
+
+  it('lets a second player shell a mark, increments the count, and decrements their purse', async () => {
+    const store = createMemoryStore();
+    const { aliceId } = await hangMarks(store);
+    const first = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: bob,
+    });
+    expect(first).toMatchObject({ status: 'ok', shells: 1, shellsLeft: SHED_SHELLS_PER_WEEK - 1 });
+    const second = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: cara,
+    });
+    expect(second).toMatchObject({ status: 'ok', shells: 2, shellsLeft: SHED_SHELLS_PER_WEEK - 1 });
+    const listed = await listShed(store, { today: FRIDAY, player: bob, isModerator: false });
+    const aliceMark = listed.stencils.find((s) => s.id === aliceId);
+    expect(aliceMark).toMatchObject({ shells: 2, shelledByMe: true });
+    const asCara = await listShed(store, { today: FRIDAY, player: cara, isModerator: false });
+    expect(asCara.stencils.find((s) => s.id === aliceId)?.shelledByMe).toBe(true);
+    const asDave = await listShed(store, { today: FRIDAY, player: dave, isModerator: false });
+    expect(asDave.stencils.find((s) => s.id === aliceId)?.shelledByMe).toBe(false);
+    expect(asDave.shellsLeft).toBe(SHED_SHELLS_PER_WEEK);
+  });
+
+  it('rejects a second shell on the same mark, a missing mark, and a taken-down mark', async () => {
+    const store = createMemoryStore();
+    const { aliceId, bobId } = await hangMarks(store);
+    const once = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: dave,
+    });
+    expect(once.status).toBe('ok');
+    const twice = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: dave,
+    });
+    expect(twice).toMatchObject({ status: 'error' });
+    if (twice.status === 'error') {
+      expect(twice.message).toMatch(/already left a shell/i);
+    }
+    const missing = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: 'shed:nope',
+      player: dave,
+    });
+    expect(missing.status).toBe('error');
+    await reviewShedStencil(store, {
+      today: FRIDAY,
+      stencilId: bobId,
+      action: 'reject',
+      isModerator: true,
+    });
+    const taken = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: bobId,
+      player: dave,
+    });
+    expect(taken.status).toBe('error');
+    if (taken.status === 'error') {
+      expect(taken.message).toMatch(/taken down/i);
+    }
+  });
+
+  it('stops a player after they have given this week\'s shells, across several marks', async () => {
+    const store = createMemoryStore();
+    const { aliceId, bobId, caraId } = await hangMarks(store);
+    expect(SHED_SHELLS_PER_WEEK).toBe(3);
+    const first = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: dave,
+    });
+    const second = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: bobId,
+      player: dave,
+    });
+    const third = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: caraId,
+      player: dave,
+    });
+    expect(first).toMatchObject({ status: 'ok', shellsLeft: 2 });
+    expect(second).toMatchObject({ status: 'ok', shellsLeft: 1 });
+    expect(third).toMatchObject({ status: 'ok', shellsLeft: 0 });
+    const fourth = await leaveShedShell(store, {
+      today: FRIDAY,
+      stencilId: aliceId,
+      player: dave,
+    });
+    expect(fourth.status).toBe('error');
+    if (fourth.status === 'error') {
+      expect(fourth.message).toMatch(/already left a shell|all given/i);
+    }
+    const listed = await listShed(store, { today: FRIDAY, player: dave, isModerator: false });
+    expect(listed.shellsLeft).toBe(0);
+  });
+});
+
+describe('daily post titles and catch-up', () => {
+  it('names the date and does not call an old post today\'s tide', () => {
+    expect(dailyPostTitle('2026-11-26', undefined)).toBe(
+      'Tidemark · Thu 26 Nov · the tide is in'
+    );
+    expect(dailyPostTitle('2026-11-30', undefined)).toBe(
+      'Tidemark · Mon 30 Nov · the tide is in'
+    );
+    expect(dailyPostTitle(SATURDAY, { kind: 'community', label: 'Community mark' })).toBe(
+      'Tidemark · Sat 5 Dec · the community tide is in'
+    );
+    expect(dailyPostTitle(SUNDAY, { kind: 'spring', label: 'Spring tide' })).toBe(
+      'Tidemark · Sun 6 Dec · spring tide is in'
+    );
+  });
+
+  it('walks UTC dates across a month boundary', () => {
+    expect(addUtcDays('2026-11-30', 1)).toBe('2026-12-01');
+    expect(addUtcDays('2026-12-01', -1)).toBe('2026-11-30');
+    expect(previousUtcDate('2026-12-01')).toBe('2026-11-30');
+    expect(utcDatesInclusive('2026-11-29', '2026-12-01')).toEqual([
+      '2026-11-29',
+      '2026-11-30',
+      '2026-12-01',
+    ]);
+    expect(utcDatesInclusive('2026-12-01', '2026-11-29')).toEqual([]);
+  });
+
+  it('fills only the gaps after the earliest existing post, and not days before install', async () => {
+    const store = createMemoryStore();
+    const published: string[] = [];
+    const publish = async ({ date }: { date: string }) => {
+      published.push(date);
+      return { id: `t3_${date.replaceAll('-', '')}` };
+    };
+    await ensureDailyPostFor(store, publish, '2026-11-25', 1);
+    await ensureDailyPostFor(store, publish, '2026-11-28', 2);
+    published.length = 0;
+    const results = await catchUpDailyPostsFor(
+      store,
+      publish,
+      '2026-11-30',
+      3,
+      21
+    );
+    expect(published).toEqual(['2026-11-26', '2026-11-27', '2026-11-29', '2026-11-30']);
+    expect(results.filter((row) => row.created).map((row) => row.date)).toEqual(
+      published
+    );
+    expect(results.find((row) => row.date === '2026-11-25')).toMatchObject({
+      created: false,
+      postId: 't3_20261125',
+    });
+    expect(await store.get(keys.post('2026-11-24'))).toBeUndefined();
+    expect(await store.get(keys.post('2026-11-26'))).toBe('t3_20261126');
+    expect(await store.get(keys.post('2026-11-27'))).toBe('t3_20261127');
+  });
+
+  it('posts only today when the installation has no earlier posts', async () => {
+    const store = createMemoryStore();
+    const published: string[] = [];
+    const publish = async ({ date }: { date: string }) => {
+      published.push(date);
+      return { id: `t3_${date}` };
+    };
+    const results = await catchUpDailyPostsFor(store, publish, '2026-11-30', 1, 21);
+    expect(published).toEqual(['2026-11-30']);
+    expect(results).toEqual([
+      { date: '2026-11-30', postId: 't3_2026-11-30', created: true },
+    ]);
+  });
+
+  it('keeps going when one date fails to publish', async () => {
+    const store = createMemoryStore();
+    await ensureDailyPostFor(store, async () => ({ id: 't3_25' }), '2026-11-25', 1);
+    const publish = async ({ date }: { date: string }) => {
+      if (date === '2026-11-26') {
+        throw new Error('reddit unavailable');
+      }
+      return { id: `t3_${date}` };
+    };
+    const results = await catchUpDailyPostsFor(store, publish, '2026-11-28', 2, 21);
+    expect(results.find((row) => row.date === '2026-11-26')).toMatchObject({
+      created: false,
+      error: 'reddit unavailable',
+    });
+    expect(results.find((row) => row.date === '2026-11-27')).toMatchObject({
+      created: true,
+      postId: 't3_2026-11-27',
+    });
+    expect(await store.get(keys.post('2026-11-26'))).toBeUndefined();
+  });
+
+  it('remembers a moderator review deep-link once', async () => {
+    const store = createMemoryStore();
+    await requestShedReview(store, 't2_mod');
+    expect(await takeShedReviewRequest(store, 't2_mod')).toBe(true);
+    expect(await takeShedReviewRequest(store, 't2_mod')).toBe(false);
+    expect(await takeShedReviewRequest(store, 't2_other')).toBe(false);
+  });
 });

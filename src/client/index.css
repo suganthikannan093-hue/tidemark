@@ -1307,6 +1307,20 @@ button.coast-strip:hover {
   animation: toast-in 0.25s ease-out both;
 }
 
+.toast-over-sheet {
+  top: 16px;
+  bottom: auto;
+  animation: toast-in-top 0.25s ease-out both;
+}
+
+.splash-archive {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
 .splash-stats {
   margin: 0 0 12px;
   font-size: 0.8rem;
@@ -1346,6 +1360,13 @@ button.coast-strip:hover {
   from {
     opacity: 0;
     transform: translate(-50%, 10px);
+  }
+}
+
+@keyframes toast-in-top {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
   }
 }
 

@@ -9,7 +9,7 @@ import type { Move, Point } from '../shared/engine';
 import { BeachBoard, MiniMark } from './components/BeachBoard';
 import { CoastlineSheet, ShellIcon } from './components/CoastlineSheet';
 import { HintCard } from './components/HintCard';
-import { ResultSheet } from './components/ResultSheet';
+import { MissSheet, ResultSheet } from './components/ResultSheet';
 import { StencilShed } from './components/StencilShed';
 import { SeaWaves } from './components/SeaWaves';
 import { useGame, weekdayLabel, type Settled } from './hooks/useGame';
@@ -85,7 +85,7 @@ export function GameApp({
     return (
       <div className="tide-app boot">
         <h1 className="wordmark">Tidemark</h1>
-        <p className="boot-line">Reading today&apos;s tide chart…</p>
+        <p className="boot-line">Reading the tide chart…</p>
       </div>
     );
   }
@@ -108,7 +108,7 @@ export function GameApp({
   );
 }
 
-type Sheet = 'none' | 'result' | 'coast' | 'shed';
+type Sheet = 'none' | 'result' | 'miss' | 'coast' | 'shed';
 
 function Beach({
   init,
@@ -132,9 +132,13 @@ function Beach({
   const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [practice, setPractice] = useState(false);
-  const [sheet, setSheet] = useState<Sheet>(
-    openSheet === 'coast' ? 'coast' : openSheet === 'shed' ? 'shed' : 'none'
-  );
+  const startSheet: Sheet =
+    openSheet === 'coast' || init.openSheet === 'coast'
+      ? 'coast'
+      : openSheet === 'shed' || init.openSheet === 'shed'
+        ? 'shed'
+        : 'none';
+  const [sheet, setSheet] = useState<Sheet>(startSheet);
   const [coast, setCoast] = useState<CoastlineResponse | undefined>();
   const [coastLoading, setCoastLoading] = useState(false);
   const [shed, setShed] = useState<ShedResponse | undefined>();
@@ -171,7 +175,10 @@ function Beach({
   // When a tide settles on the mark: open the result, and record the first one officially.
   const onSettle = useCallback(
     (settled: Settled) => {
-      if (!settled.matched) return;
+      if (!settled.matched) {
+        setSheet('miss');
+        return;
+      }
       const alreadyOfficial = officialRef.current !== undefined;
       setPractice(alreadyOfficial);
       setSheet('result');
@@ -238,13 +245,15 @@ function Beach({
   }, [loadShed]);
 
   useEffect(() => {
-    if (openSheet === 'coast') {
+    if (startSheet === 'coast') {
       void client.coastline().then(setCoast, () => undefined);
     }
-    if (openSheet === 'shed') {
+    if (startSheet === 'shed') {
       void client.shed().then(setShed, () => undefined);
     }
-  }, [openSheet, client]);
+    // startSheet is fixed for this mount (preview query or mod review deep-link).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
 
   const share = useCallback(() => {
     setSharing(true);
@@ -385,7 +394,7 @@ function Beach({
     (firstVisit
       ? 'Tap a dune to dig a channel. The sea floods up through every connected channel.'
       : official && phase === 'edit'
-        ? `Today\u2019s tide is recorded: ${official.moves} shovels, ${official.stars} star${official.stars === 1 ? '' : 's'}.`
+        ? `${init.isToday ? 'Today\u2019s tide' : 'This tide'} is recorded: ${official.moves} shovels, ${official.stars} star${official.stars === 1 ? '' : 's'}.`
         : '');
   const statusClass =
     phase === 'settled' && tide?.matches
@@ -440,7 +449,7 @@ function Beach({
               ? `Spring tide · the community mark was drawn by u/${init.special.author}`
               : 'Sunday spring tide · the largest beach of the week'
             : init.special.author
-              ? `Community tide · today\u2019s mark was drawn by u/${init.special.author}`
+              ? `Community tide · this mark was drawn by u/${init.special.author}`
               : 'Community tide · a mark from the Stencil Shed'}
         </p>
       ) : null}
@@ -454,7 +463,9 @@ function Beach({
                 ? 'Community mark'
                 : init.special?.kind === 'spring'
                   ? 'Spring tide'
-                  : 'Today\u2019s mark'}
+                  : init.isToday
+                  ? 'Today\u2019s mark'
+                  : 'Archived mark'}
             </p>
             <p className="plaque-sub">Match it exactly</p>
           </div>
@@ -594,6 +605,16 @@ function Beach({
         <span>Draw a mark for the weekend tide, or shell the ones you like.</span>
       </button>
 
+      {sheet === 'miss' ? (
+        <MissSheet
+          message={status || 'The tide missed the mark.'}
+          onTryAgain={() => {
+            game.recede();
+            setSheet('none');
+          }}
+          onClose={() => setSheet('none')}
+        />
+      ) : null}
       {sheet === 'result' ? (
         <ResultSheet
           puzzle={puzzle}
@@ -632,10 +653,11 @@ function Beach({
           onShell={giveShedShell}
           onReview={reviewMark}
           onClose={() => setSheet('none')}
+          reviewMode={startSheet === 'shed' && init.isModerator === true}
         />
       ) : null}
       {toast ? (
-        <div className="toast" role="status">
+        <div className={sheet !== 'none' ? 'toast toast-over-sheet' : 'toast'} role="status">
           {toast}
         </div>
       ) : null}

@@ -45,9 +45,31 @@ export type Player = { userId: string; username: string };
 // Dates
 
 export function previousUtcDate(date: string): string {
+  return addUtcDays(date, -1);
+}
+
+export function addUtcDays(date: string, days: number): string {
   const utc = new Date(`${date}T00:00:00Z`);
-  utc.setUTCDate(utc.getUTCDate() - 1);
+  utc.setUTCDate(utc.getUTCDate() + days);
   return utc.toISOString().slice(0, 10);
+}
+
+/** Inclusive UTC date range, or an empty list if the bounds are inverted. */
+export function utcDatesInclusive(from: string, to: string): string[] {
+  if (from > to) {
+    return [];
+  }
+  const dates: string[] = [];
+  let current = from;
+  while (current <= to) {
+    dates.push(current);
+    const next = addUtcDays(current, 1);
+    if (next <= current) {
+      break;
+    }
+    current = next;
+  }
+  return dates;
 }
 
 /** Stable, non-reversible id for a player's stamp on a given day. */

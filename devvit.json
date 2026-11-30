@@ -42,7 +42,7 @@
       },
       {
         "label": "Review the Stencil Shed",
-        "description": "Open today's post to review player-made marks",
+        "description": "Open the Stencil Shed to review player-made marks",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/review-shed"
@@ -58,6 +58,10 @@
       "daily-tide": {
         "endpoint": "/internal/scheduler/daily-tide",
         "cron": "0 0 * * *"
+      },
+      "daily-tide-catchup": {
+        "endpoint": "/internal/scheduler/daily-tide-catchup",
+        "cron": "15 0,8,16 * * *"
       }
     }
   },

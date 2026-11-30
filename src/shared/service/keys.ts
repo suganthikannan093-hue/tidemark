@@ -25,7 +25,9 @@
  *   shed:{week}:shelled:{userId} hash  stencilId -> '1'
  *   shed:{week}:rejected         hash  stencilId -> reason
  *   shed:{week}:featured         str   stencilId frozen for that week's weekend tides
+ *   tide:open-sheets             hash  userId -> 'shed' (one-shot mod review deep-link)
  */
+
 export const keys = {
   puzzles: () => 'tide:puzzles',
   heritage: (date: string) => `tide:${date}:heritage`,
@@ -50,4 +52,5 @@ export const keys = {
   shedShelled: (week: string, userId: string) => `shed:${week}:shelled:${userId}`,
   shedRejected: (week: string) => `shed:${week}:rejected`,
   shedFeatured: (week: string) => `shed:${week}:featured`,
+  openSheets: () => 'tide:open-sheets',
 } as const;

@@ -44,6 +44,8 @@ export type InitResponse = {
   stats: CommunityStats;
   special?: TideSpecial;
   isModerator?: boolean;
+  /** Open this sheet on load (moderator review deep-link, or preview). */
+  openSheet?: 'coast' | 'shed';
 };
 
 export type CommitRequest = {

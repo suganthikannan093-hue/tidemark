@@ -26,7 +26,7 @@ Difficulty rises through the week: Monday is a small beach; Friday is larger wit
 
 **Share as a comment.** A separate button posts your result to the post’s comments as you, only when you press it, and once per day. The server writes the comment from your recorded result (stars, shovels vs par, tide number, streak, and the day’s mark as a small grid), so it never spoils anyone’s strokes and cannot be edited into something else.
 
-**Daily post.** A scheduler posts the new tide at 00:00 UTC. The day’s puzzle is generated from the date (plus any heritage rock) once and frozen in Redis, so everyone plays exactly the same beach. The solution never leaves the server, and the server replays and checks every submitted stroke before recording a result.
+**Daily post.** A scheduler posts the new tide at 00:00 UTC, with catch-up runs later in the day if midnight is missed. The day’s puzzle is generated from the date (plus any heritage rock) once and frozen in Redis, so everyone plays exactly the same beach. The solution never leaves the server, and the server replays and checks every submitted stroke before recording a result.
 
 **Stencil Shed.** Monday to Friday, players draw a mark of their own on an 8×8 board. A server-side solver hangs only the shapes the tide can actually paint, and records a par. Each player may hang one mark a week. Everyone has three seashells a week to leave on other people’s marks. Moderators can take a mark down (or restore it) from inside the shed, and a subreddit menu item, **Review the Stencil Shed**, jumps to today’s post. The most-shelled mark of the week becomes **Saturday’s community tide**, placed on the day’s larger beach and re-certified with any heritage rock. **Sunday is a spring tide**: the week’s largest beach, with its own banner and post title. If that week’s featured mark can be certified on the Sunday board, the spring tide uses it; otherwise Sunday is a generated spring tide. The featured mark is frozen when the first weekend puzzle is built, so later shells cannot change it.
 
@@ -40,7 +40,7 @@ Tidemark is built on Devvit and uses these platform features in the open, not as
 
 - **Interactive custom posts** for the daily tide, with an inline splash card in the feed and a full-screen beach.
 - **Redis** to freeze each day’s puzzle (and any community or spring-tide metadata), record official tides, stamps, shells, streaks, and the Stencil Shed.
-- **A scheduler** (`daily-tide`, 00:00 UTC) that posts the new tide once. Install and upgrade triggers, and the moderator menu, share the same idempotent `ensureDailyPost` path so two overlapping calls cannot create two posts.
+- **A scheduler** (`daily-tide` at 00:00 UTC, plus `daily-tide-catchup` at 00:15, 08:15, and 16:15 UTC) that posts the new tide once and fills any missed days since the earliest existing post. Install and upgrade triggers, and the moderator menu, share the same idempotent catch-up path so two overlapping calls cannot create two posts for the same date. Older posts are archived in the client; new titles name the date and do not say “today’s tide”.
 - **Comments as the user** (`SUBMIT_COMMENT` / `runAs: 'USER'`): **Share as a comment** posts a server-written result (stars, shovels vs par, tide number, streak, and the day’s mark as a grid — never the strokes), once per day, only when the player presses the button.
 - **User flair** for the current streak (`Tidemark · first tide` or `Tidemark · N-day streak`).
 - **Subreddit menu items** for moderators: post today’s tide, and review the Stencil Shed.

@@ -153,3 +153,49 @@ export function ResultSheet(props: ResultSheetProps) {
     </div>
   );
 }
+
+
+export function MissSheet({
+  message,
+  onTryAgain,
+  onClose,
+}: {
+  message: string;
+  onTryAgain: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="sheet-backdrop" role="presentation" onClick={onClose}>
+      <section
+        className="sheet result-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="The tide missed the mark"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="sheet-close"
+          aria-label="Back to the beach"
+          onClick={onClose}
+        >
+          ×
+        </button>
+        <h2>The tide missed the mark</h2>
+        <p className="sheet-note">{message}</p>
+        <p className="sheet-note">
+          The official tide is recorded only when the sea matches. Recede and
+          try another cut — daily games let you keep going until it lands.
+        </p>
+        <div className="card-actions">
+          <button type="button" className="tide-btn" onClick={onTryAgain}>
+            Try again
+          </button>
+          <button type="button" className="again-btn" onClick={onClose}>
+            Stay on the beach
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

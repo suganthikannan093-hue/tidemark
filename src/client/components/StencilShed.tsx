@@ -17,6 +17,8 @@ export type StencilShedProps = {
   onShell: (stencilId: string) => void;
   onReview: (stencilId: string, action: 'reject' | 'restore') => void;
   onClose: () => void;
+  /** Opened from the moderator review menu: put take-down/restore first. */
+  reviewMode?: boolean;
 };
 
 export function StencilShed({
@@ -27,6 +29,7 @@ export function StencilShed({
   onShell,
   onReview,
   onClose,
+  reviewMode,
 }: StencilShedProps) {
   return (
     <div className="sheet-backdrop" role="presentation" onClick={onClose}>
@@ -54,12 +57,29 @@ export function StencilShed({
         {loading && !shed ? <p className="sheet-note">Opening the shed…</p> : null}
         {shed ? (
           <>
-            <MarkEditor
-              canSubmit={shed.canSubmit}
-              submitted={shed.submitted}
-              submitting={submitting}
-              onSubmit={onSubmit}
-            />
+            {reviewMode && shed.isModerator ? (
+              <div className="shed-review">
+                <h3 className="sheet-sub">
+                  Marks to review{' '}
+                  <span>
+                    {shed.stencils.filter((mark) => mark.rejected).length} taken
+                    down
+                  </span>
+                </h3>
+                <p className="sheet-note">
+                  Take down a mark to hide it from the gallery and the weekend
+                  tide. Restore it if it should hang again.
+                </p>
+              </div>
+            ) : null}
+            {reviewMode ? null : (
+              <MarkEditor
+                canSubmit={shed.canSubmit}
+                submitted={shed.submitted}
+                submitting={submitting}
+                onSubmit={onSubmit}
+              />
+            )}
             <p className="shell-purse" aria-live="polite">
               {shed.stencils.length} mark{shed.stencils.length === 1 ? '' : 's'} this
               week
@@ -69,7 +89,9 @@ export function StencilShed({
             </p>
             {shed.stencils.length === 0 ? (
               <p className="sheet-note">
-                The hooks are empty. Hang the first mark of the week.
+                {reviewMode
+                  ? 'Nothing to review this week. The hooks are empty.'
+                  : 'The hooks are empty. Hang the first mark of the week.'}
               </p>
             ) : null}
             <ul className="stamps shed-stamps">
@@ -84,6 +106,14 @@ export function StencilShed({
                 />
               ))}
             </ul>
+            {reviewMode ? (
+              <MarkEditor
+                canSubmit={shed.canSubmit}
+                submitted={shed.submitted}
+                submitting={submitting}
+                onSubmit={onSubmit}
+              />
+            ) : null}
           </>
         ) : null}
       </section>

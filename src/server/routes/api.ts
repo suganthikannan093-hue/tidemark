@@ -24,6 +24,7 @@ import {
   reviewShedStencil,
   streakFlairText,
   submitShedStencil,
+  takeShedReviewRequest,
   undoShare,
   type Player,
 } from '../../shared/service';
@@ -138,6 +139,9 @@ api.get('/init', async (c) => {
   if (view.heritage) body.heritage = view.heritage;
   if (view.official) body.official = view.official;
   if (view.special) body.special = view.special;
+  if (isModerator && player && (await takeShedReviewRequest(redisStore, player.userId))) {
+    body.openSheet = 'shed';
+  }
   return c.json<InitResponse>(body);
 });
 

@@ -2,7 +2,7 @@ import { puzzleSummary } from '../engine';
 import { keys } from './keys';
 import { dailyPostTitle } from './shed';
 import type { TideStore } from './store';
-import { dailyPuzzle } from './tide';
+import { addUtcDays, dailyPuzzle, utcDatesInclusive } from './tide';
 
 const POST_LOCK_MS = 180_000;
 
@@ -72,4 +72,76 @@ async function acquirePostLock(
   }
   await store.hDel(keys.postLocks(), date);
   return store.hSetNX(keys.postLocks(), date, String(now));
+}
+
+/** How far back a catch-up sweep looks for an existing post to start from. */
+export const DAILY_POST_LOOKBACK_DAYS = 21;
+
+export type CatchUpDailyPost = {
+  date: string;
+  postId?: string;
+  created: boolean;
+  error?: string;
+};
+
+/**
+ * Fills any missing daily posts from the earliest post in the lookback
+ * window through `today`. If the installation has no posts yet, only
+ * today is created — we do not invent a fortnight of pre-install tides.
+ * Each date is still first-writer-wins via ensureDailyPostFor.
+ */
+export async function catchUpDailyPostsFor(
+  store: TideStore,
+  publish: PublishDailyPost,
+  today: string,
+  now: number = Date.now(),
+  lookbackDays: number = DAILY_POST_LOOKBACK_DAYS
+): Promise<CatchUpDailyPost[]> {
+  const floor = addUtcDays(today, -lookbackDays);
+  let earliest: string | undefined;
+  for (const date of utcDatesInclusive(floor, today)) {
+    if (await store.get(keys.post(date))) {
+      if (!earliest || date < earliest) {
+        earliest = date;
+      }
+    }
+  }
+  const start = earliest ?? today;
+  const results: CatchUpDailyPost[] = [];
+  for (const date of utcDatesInclusive(start, today)) {
+    try {
+      const res = await ensureDailyPostFor(store, publish, date, now);
+      results.push({ date, postId: res.postId, created: res.created });
+    } catch (error) {
+      results.push({
+        date,
+        created: false,
+        error: error instanceof Error ? error.message : 'Failed to post this tide.',
+      });
+    }
+  }
+  return results;
+}
+
+/** Remember that a moderator asked to land in the Stencil Shed review. */
+export async function requestShedReview(
+  store: TideStore,
+  userId: string
+): Promise<void> {
+  if (!userId) return;
+  await store.hSet(keys.openSheets(), userId, 'shed');
+}
+
+/** Consume a one-shot Stencil Shed review request for this user. */
+export async function takeShedReviewRequest(
+  store: TideStore,
+  userId: string
+): Promise<boolean> {
+  if (!userId) return false;
+  const value = await store.hGet(keys.openSheets(), userId);
+  if (value !== 'shed') {
+    return false;
+  }
+  await store.hDel(keys.openSheets(), userId);
+  return true;
 }

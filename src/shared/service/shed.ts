@@ -509,7 +509,7 @@ export function dailyPostTitle(date: string, special: TideSpecial | undefined): 
   if (special?.kind === 'spring') {
     return `Tidemark \u00b7 ${when} \u00b7 spring tide is in`;
   }
-  return `Tidemark \u00b7 ${when} \u00b7 today\u2019s tide is in`;
+  return `Tidemark \u00b7 ${when} \u00b7 the tide is in`;
 }
 
 function prettyShortDate(date: string): string {
