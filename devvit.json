@@ -45,13 +45,17 @@
       {
         "label": "Review the Stencil Shed",
         "description": "Review hung marks and take them down or restore them",
-        "location": [
-          "subreddit",
-          "post"
-        ],
+        "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/review-shed",
-        "postFilter": "currentApp"
+        "endpoint": "/internal/menu/review-shed"
+      },
+      {
+        "label": "Review the Stencil Shed",
+        "description": "Review hung marks and take them down or restore them",
+        "location": "post",
+        "forUserType": "moderator",
+        "postFilter": "currentApp",
+        "endpoint": "/internal/menu/review-shed"
       }
     ]
   },
