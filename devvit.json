@@ -28,7 +28,9 @@
     "journeys": true,
     "reddit": {
       "enable": true,
-      "asUser": ["SUBMIT_COMMENT"]
+      "asUser": [
+        "SUBMIT_COMMENT"
+      ]
     }
   },
   "menu": {
@@ -42,10 +44,14 @@
       },
       {
         "label": "Review the Stencil Shed",
-        "description": "Open the Stencil Shed to review player-made marks",
-        "location": "subreddit",
+        "description": "Review hung marks and take them down or restore them",
+        "location": [
+          "subreddit",
+          "post"
+        ],
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/review-shed"
+        "endpoint": "/internal/menu/review-shed",
+        "postFilter": "currentApp"
       }
     ]
   },
@@ -71,5 +77,8 @@
   },
   "dev": {
     "subreddit": "tidemark231_dev"
+  },
+  "forms": {
+    "shedReviewForm": "/internal/form/shed-review"
   }
 }

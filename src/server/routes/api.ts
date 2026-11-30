@@ -26,8 +26,8 @@ import {
   submitShedStencil,
   takeShedReviewRequest,
   undoShare,
-  type Player,
 } from '../../shared/service';
+import { currentPlayer, isCurrentModerator } from '../core/auth';
 import { redisStore } from '../core/redisStore';
 
 export const api = new Hono();
@@ -64,30 +64,6 @@ async function postDate(postId: string | undefined): Promise<string> {
     }
   }
   return utcToday();
-}
-
-async function currentPlayer(): Promise<Player | undefined> {
-  const { userId } = context;
-  if (!userId) {
-    return undefined;
-  }
-  const username =
-    context.username ?? (await reddit.getCurrentUsername()) ?? 'a beachcomber';
-  return { userId, username };
-}
-
-async function isCurrentModerator(username: string | undefined): Promise<boolean> {
-  const subredditName = context.subredditName;
-  if (!subredditName || !username || username === 'a beachcomber') {
-    return false;
-  }
-  try {
-    const mods = await reddit.getModerators({ subredditName, username }).all();
-    return mods.length > 0;
-  } catch (error) {
-    console.error('getModerators failed', error);
-    return false;
-  }
 }
 
 async function readJson(c: {
