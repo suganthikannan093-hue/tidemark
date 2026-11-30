@@ -6,11 +6,13 @@ import type {
   HeritageRock,
   OfficialResult,
   ShellResponse,
+  TideSpecial,
 } from '../api';
 import {
   difficultyForDate,
   generatePuzzle,
   isDateString,
+  weekdayName,
   starCount,
   tideMatches,
   tryShovel,
@@ -20,6 +22,7 @@ import {
   type StarCount,
 } from '../engine';
 import { keys } from './keys';
+import { communityPuzzleFor, springSpecial } from './shed';
 import type { TideStore } from './store';
 
 /** Seashells each player can leave on other people's stamps per day. */
@@ -100,22 +103,42 @@ export async function heritageFor(
 export async function dailyPuzzle(
   store: TideStore,
   date: string
-): Promise<{ puzzle: Puzzle; heritage: HeritageRock | undefined }> {
+): Promise<{
+  puzzle: Puzzle;
+  heritage: HeritageRock | undefined;
+  special: TideSpecial | undefined;
+}> {
   const cached = await store.hGet(keys.puzzles(), date);
   if (cached) {
     const heritageRaw = await store.get(keys.heritage(date));
+    const specialRaw = await store.get(keys.special(date));
     return {
       puzzle: JSON.parse(cached) as Puzzle,
       heritage: heritageRaw
         ? (JSON.parse(heritageRaw) as HeritageRock)
         : undefined,
+      special: specialRaw
+        ? (JSON.parse(specialRaw) as TideSpecial)
+        : inferredSpecial(date),
     };
   }
   const heritage = await heritageFor(store, date);
-  const puzzle = generatePuzzle(
+  const community = await communityPuzzleFor(
+    store,
     date,
-    heritage ? { heritageRocks: [{ x: heritage.x, y: heritage.y }] } : {}
+    heritage ? { x: heritage.x, y: heritage.y } : undefined
   );
+  const puzzle = community
+    ? community.puzzle
+    : generatePuzzle(
+        date,
+        heritage ? { heritageRocks: [{ x: heritage.x, y: heritage.y }] } : {}
+      );
+  const special = community
+    ? community.special
+    : weekdayName(date) === 'sunday'
+      ? springSpecial()
+      : undefined;
   const won = await store.hSetNX(keys.puzzles(), date, JSON.stringify(puzzle));
   if (!won) {
     return dailyPuzzle(store, date);
@@ -123,7 +146,15 @@ export async function dailyPuzzle(
   if (heritage) {
     await store.set(keys.heritage(date), JSON.stringify(heritage));
   }
-  return { puzzle, heritage };
+  if (special) {
+    await store.set(keys.special(date), JSON.stringify(special));
+  }
+  return { puzzle, heritage, special };
+}
+
+function inferredSpecial(date: string): TideSpecial | undefined {
+  // Older frozen Sundays have no special key; still present as a spring tide.
+  return weekdayName(date) === 'sunday' ? springSpecial() : undefined;
 }
 
 /** The solution never leaves the server. */
@@ -441,7 +472,8 @@ export function shareCommentText(
   puzzle: Puzzle,
   result: OfficialResult,
   streak: number,
-  stats: CommunityStats
+  stats: CommunityStats,
+  special?: TideSpecial
 ): string {
   const stars =
     '\u2726'.repeat(result.stars) + '\u2727'.repeat(3 - result.stars);
@@ -464,6 +496,14 @@ export function shareCommentText(
     '',
     rows.join('  \n'),
   ];
+  if (special?.kind === 'community' && special.author) {
+    lines.splice(1, 0, `Community mark by u/${special.author}`);
+  } else if (special?.kind === 'spring') {
+    const credit = special.author
+      ? `Spring tide \u00b7 community mark by u/${special.author}`
+      : 'Sunday spring tide';
+    lines.splice(1, 0, credit);
+  }
   if (stats.players > 1) {
     lines.push(
       '',
@@ -493,10 +533,10 @@ export async function prepareShare(
     return { ok: false, message: 'You already shared today\u2019s tide.' };
   }
   const result = JSON.parse(raw) as OfficialResult;
-  const { puzzle } = await dailyPuzzle(store, input.date);
+  const { puzzle, special } = await dailyPuzzle(store, input.date);
   const { streak } = await readStreak(store, input.player.userId, input.today);
   const stats = await communityStats(store, input.date, puzzle.par);
-  return { ok: true, text: shareCommentText(puzzle, result, streak, stats) };
+  return { ok: true, text: shareCommentText(puzzle, result, streak, stats, special) };
 }
 
 /** Lets a player try again if Reddit refused the comment. */
@@ -525,7 +565,7 @@ export async function initView(
   input: { date: string; today: string; player: Player | undefined }
 ) {
   const { date, today, player } = input;
-  const { puzzle, heritage } = await dailyPuzzle(store, date);
+  const { puzzle, heritage, special } = await dailyPuzzle(store, date);
   let official: OfficialResult | undefined;
   let streaks = { streak: 0, bestStreak: 0 };
   let shared = false;
@@ -543,6 +583,7 @@ export async function initView(
     ...streaks,
     shared,
     stats,
+    special,
     isToday: date === today,
   };
 }

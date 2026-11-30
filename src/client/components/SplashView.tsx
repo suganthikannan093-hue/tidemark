@@ -38,7 +38,9 @@ export function SplashView({ fallbackPuzzle, load, onPlay }: SplashViewProps) {
         <p className="splash-lead">Dig a few channels. Call the tide. Let the sea draw today&apos;s mark.</p>
         <MiniMark stencil={puzzle.stencil} cell={8} />
         <p className="date-chip">
-          {weekdayLabel(puzzle.date, puzzle.weekday)} · par {puzzle.par}
+          {init?.special
+            ? `${init.special.label} · ${weekdayLabel(puzzle.date, puzzle.weekday)} · par ${puzzle.par}`
+            : `${weekdayLabel(puzzle.date, puzzle.weekday)} · par ${puzzle.par}`}
         </p>
         <p className="splash-stats">
           {official

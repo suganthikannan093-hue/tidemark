@@ -18,6 +18,7 @@ export type ResultSheetProps = {
   shareLabel: string;
   onShare: () => void;
   onCoastline: () => void;
+  onShed: () => void;
   onClose: () => void;
 };
 
@@ -141,6 +142,9 @@ export function ResultSheet(props: ResultSheetProps) {
               Walk the coastline
             </button>
           ) : null}
+          <button type="button" className="shed-btn" onClick={props.onShed}>
+            Visit the Stencil Shed
+          </button>
           <button type="button" className="again-btn" onClick={props.onClose}>
             Back to the beach
           </button>

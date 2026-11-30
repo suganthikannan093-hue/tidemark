@@ -994,6 +994,7 @@ button.coast-strip:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   margin: 0 0 4px;
+  padding: 0 36px;
   text-align: center;
 }
 
@@ -1512,6 +1513,27 @@ button.coast-strip:hover {
     padding: 16px 12px calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
+  .sheet h2 {
+    font-size: 1.05rem;
+    letter-spacing: 0.06em;
+  }
+
+  .date-chip {
+    max-width: none;
+  }
+
+  .ghost-toggle {
+    flex: 1 0 100%;
+    text-align: center;
+    padding: 8px 6px;
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+
+  .plaque-row {
+    flex-wrap: wrap;
+  }
+
   .cell {
     min-width: 24px;
     min-height: 24px;
@@ -1528,4 +1550,175 @@ button.coast-strip:hover {
 
 .card-actions > .again-btn {
   flex-basis: 100%;
+}
+
+/* Special weekend tides and the Stencil Shed */
+.special-banner {
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: var(--sea-deep);
+  background: rgba(21, 98, 117, 0.1);
+  border: 1px solid rgba(21, 98, 117, 0.28);
+}
+
+.special-banner.spring,
+.spring-tide .special-banner {
+  color: var(--brass-ink);
+  background: rgba(184, 134, 46, 0.14);
+  border-color: rgba(184, 134, 46, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  .special-banner {
+    color: var(--sea-light);
+    background: rgba(58, 169, 181, 0.12);
+    border-color: rgba(58, 169, 181, 0.35);
+  }
+
+  .special-banner.spring,
+  .spring-tide .special-banner {
+    color: var(--brass-light);
+    background: rgba(184, 134, 46, 0.16);
+    border-color: rgba(224, 195, 106, 0.4);
+  }
+}
+
+/* Spring tide keeps the usual sea height so the 10×10 board still fits. */
+
+.shed-strip {
+  margin-top: 8px;
+}
+
+.shed-btn {
+  border: 1px solid var(--brass);
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0 16px;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  background: var(--shell);
+  color: var(--brass-ink);
+}
+
+.card-actions > .shed-btn {
+  flex-basis: 100%;
+}
+
+.shed-editor {
+  margin: 8px 0 14px;
+  padding: 10px;
+  border: 1px solid var(--brass);
+  border-radius: 10px;
+  background: var(--shell);
+}
+
+.shed-grid {
+  display: grid;
+  gap: 3px;
+  width: min(100%, 280px);
+  margin: 6px auto 0;
+}
+
+.shed-cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  min-height: 28px;
+  border: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: var(--mini-off);
+  box-shadow: inset 0 0 0 1px var(--mini-grid);
+  touch-action: manipulation;
+}
+
+.shed-cell.on {
+  background: var(--wet-deep);
+  box-shadow: inset 0 0 0 1px var(--wet);
+}
+
+.shed-sea-label {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sea);
+}
+
+.shed-check {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.shed-submit {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.shed-editor-note {
+  margin-bottom: 10px;
+}
+
+.shed-stamps {
+  grid-template-columns: 1fr;
+}
+
+.shed-stamps .stamp {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+}
+
+.shed-stamps .stamp-meta {
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+
+.shed-stamps .shed-row-actions {
+  margin-left: auto;
+}
+
+.shed-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.shed-mod-btn {
+  border: 1px solid var(--chip-stroke);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 4px 8px;
+  min-height: 28px;
+}
+
+@media (max-width: 420px) {
+  .special-banner {
+    font-size: 0.78rem;
+    padding: 6px 8px;
+  }
+
+  .shed-cell {
+    min-height: 26px;
+  }
+
+  .card-actions > button {
+    flex-basis: 100%;
+  }
 }

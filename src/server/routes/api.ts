@@ -5,8 +5,11 @@ import type {
   CommitResponse,
   ErrorResponse,
   InitResponse,
+  ReviewShedResponse,
+  ShedResponse,
   ShareCommentResponse,
   ShellResponse,
+  SubmitShedResponse,
 } from '../../shared/api';
 import { isDateString, utcToday } from '../../shared/engine';
 import {
@@ -14,9 +17,13 @@ import {
   commitTide,
   initView,
   keys,
+  leaveShedShell,
   leaveShell,
+  listShed,
   prepareShare,
+  reviewShedStencil,
   streakFlairText,
+  submitShedStencil,
   undoShare,
   type Player,
 } from '../../shared/service';
@@ -68,6 +75,20 @@ async function currentPlayer(): Promise<Player | undefined> {
   return { userId, username };
 }
 
+async function isCurrentModerator(username: string | undefined): Promise<boolean> {
+  const subredditName = context.subredditName;
+  if (!subredditName || !username || username === 'a beachcomber') {
+    return false;
+  }
+  try {
+    const mods = await reddit.getModerators({ subredditName, username }).all();
+    return mods.length > 0;
+  } catch (error) {
+    console.error('getModerators failed', error);
+    return false;
+  }
+}
+
 async function readJson(c: {
   req: { json: () => Promise<unknown> };
 }): Promise<Record<string, unknown>> {
@@ -99,6 +120,7 @@ api.get('/init', async (c) => {
   }
   const player = await currentPlayer();
   const view = await initView(redisStore, { date, today, player });
+  const isModerator = await isCurrentModerator(player?.username);
   const body: InitResponse = {
     type: 'init',
     postId,
@@ -111,9 +133,11 @@ api.get('/init', async (c) => {
     bestStreak: view.bestStreak,
     shared: view.shared,
     stats: view.stats,
+    isModerator,
   };
   if (view.heritage) body.heritage = view.heritage;
   if (view.official) body.official = view.official;
+  if (view.special) body.special = view.special;
   return c.json<InitResponse>(body);
 });
 
@@ -223,4 +247,73 @@ api.post('/shell', async (c) => {
     player,
   });
   return c.json<ShellResponse>(res, res.status === 'ok' ? 200 : 400);
+});
+
+api.get('/shed', async (c) => {
+  const player = await currentPlayer();
+  const isModerator = await isCurrentModerator(player?.username);
+  return c.json<ShedResponse>(
+    await listShed(redisStore, { today: utcToday(), player, isModerator })
+  );
+});
+
+api.post('/shed/submit', async (c) => {
+  const player = await currentPlayer();
+  if (!player) {
+    return c.json<SubmitShedResponse>(
+      {
+        type: 'shed-submit',
+        status: 'error',
+        message: 'Log in to Reddit to hang a mark in the shed.',
+      },
+      401
+    );
+  }
+  const body = await readJson(c);
+  const res = await submitShedStencil(redisStore, {
+    today: utcToday(),
+    player,
+    width: body.width,
+    height: body.height,
+    shape: body.shape,
+    now: Date.now(),
+  });
+  return c.json<SubmitShedResponse>(res, res.status === 'ok' ? 200 : 400);
+});
+
+api.post('/shed/shell', async (c) => {
+  const player = await currentPlayer();
+  if (!player) {
+    return c.json<ShellResponse>(
+      {
+        type: 'shell',
+        status: 'error',
+        message: 'Log in to Reddit to leave a shell.',
+      },
+      401
+    );
+  }
+  const body = await readJson(c);
+  const stencilId = typeof body.stencilId === 'string' ? body.stencilId : '';
+  const res = await leaveShedShell(redisStore, {
+    today: utcToday(),
+    stencilId,
+    player,
+  });
+  return c.json<ShellResponse>(res, res.status === 'ok' ? 200 : 400);
+});
+
+api.post('/shed/review', async (c) => {
+  const player = await currentPlayer();
+  const isModerator = await isCurrentModerator(player?.username);
+  const body = await readJson(c);
+  const stencilId = typeof body.stencilId === 'string' ? body.stencilId : '';
+  const action = body.action === 'restore' ? 'restore' : 'reject';
+  const res = await reviewShedStencil(redisStore, {
+    today: utcToday(),
+    stencilId,
+    action,
+    isModerator,
+  });
+  return c.json<ReviewShedResponse>(res, res.status === 'ok' ? 200 : 400);
 });

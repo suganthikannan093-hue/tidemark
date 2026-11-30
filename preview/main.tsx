@@ -5,9 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { GameApp } from '../src/client/App';
 import { SplashView } from '../src/client/components/SplashView';
 import { createLocalClient } from '../src/client/net/localClient';
-import { createMemoryStore } from '../src/shared/service';
-import { generatePuzzle, isDateString, utcToday } from '../src/shared/engine';
-import { seedCommunity } from './demoSeed';
+import { createMemoryStore, dailyPuzzle } from '../src/shared/service';
+import { isDateString, utcToday } from '../src/shared/engine';
+import { seedCommunity, seedShed } from './demoSeed';
 
 const params = new URLSearchParams(window.location.search);
 const dateParam = params.get('date');
@@ -16,9 +16,15 @@ const view = params.get('view');
 const community = params.get('community') === '1';
 const heritage = params.get('heritage') === '1';
 const fresh = params.get('fresh') === '1';
+const withShed = params.get('shed') === '1' || community;
 
 async function main() {
   const store = createMemoryStore();
+  // Seed the shed first so a weekend preview date can freeze the community
+  // tide from those marks, rather than the generated beach.
+  if (withShed) {
+    await seedShed(store, date);
+  }
   if (community || heritage) {
     await seedCommunity(store, date, heritage);
   }
@@ -28,18 +34,14 @@ async function main() {
   const client = createLocalClient({
     date,
     username: 'you',
-    ...(community || heritage || fresh ? { store } : {}),
+    ...(community || heritage || fresh || withShed ? { store } : {}),
   });
   const init = await client.init();
   // The client never sees the solution; the preview can, for screenshots.
+  // Read it from the frozen store so weekend community tides match play.
   const presolve =
     params.get('solve') === '1'
-      ? generatePuzzle(
-          date,
-          init.heritage
-            ? { heritageRocks: [{ x: init.heritage.x, y: init.heritage.y }] }
-            : {}
-        ).solution
+      ? (await dailyPuzzle(store, date)).puzzle.solution
       : undefined;
 
   const root = document.getElementById('root');
@@ -67,7 +69,9 @@ async function main() {
         {...(presolve ? { presolve } : {})}
         {...(params.get('sheet') === 'coast'
           ? { openSheet: 'coast' as const }
-          : {})}
+          : params.get('sheet') === 'shed'
+            ? { openSheet: 'shed' as const }
+            : {})}
         {...(params.get('hints') === '1' ? { forceHints: true } : {})}
       />
     </StrictMode>

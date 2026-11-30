@@ -3,12 +3,14 @@ import type {
   CoastlineResponse,
   InitResponse,
   OfficialResult,
+  ShedResponse,
 } from '../shared/api';
-import type { Move } from '../shared/engine';
+import type { Move, Point } from '../shared/engine';
 import { BeachBoard, MiniMark } from './components/BeachBoard';
 import { CoastlineSheet, ShellIcon } from './components/CoastlineSheet';
 import { HintCard } from './components/HintCard';
 import { ResultSheet } from './components/ResultSheet';
+import { StencilShed } from './components/StencilShed';
 import { SeaWaves } from './components/SeaWaves';
 import { useGame, weekdayLabel, type Settled } from './hooks/useGame';
 import {
@@ -16,6 +18,7 @@ import {
   shouldShowHints,
   writeHintsDismissed,
 } from './hints';
+import { SHED_HEIGHT, SHED_WIDTH } from '../shared/service';
 import { NoServerError, type TideClient } from './net/tideClient';
 
 export type GameAppProps = {
@@ -25,7 +28,7 @@ export type GameAppProps = {
   /** Preview only: strokes to apply at load. */
   presolve?: readonly Move[];
   /** Preview only: open a sheet at load. */
-  openSheet?: 'coast';
+  openSheet?: 'coast' | 'shed';
   /** Preview only: show first-play hints even if they were dismissed. */
   forceHints?: boolean;
 };
@@ -105,7 +108,7 @@ export function GameApp({
   );
 }
 
-type Sheet = 'none' | 'result' | 'coast';
+type Sheet = 'none' | 'result' | 'coast' | 'shed';
 
 function Beach({
   init,
@@ -117,7 +120,7 @@ function Beach({
   init: InitResponse;
   client: TideClient;
   presolve?: readonly Move[];
-  openSheet?: 'coast';
+  openSheet?: 'coast' | 'shed';
   forceHints?: boolean;
 }) {
   const [official, setOfficial] = useState<OfficialResult | undefined>(
@@ -130,10 +133,13 @@ function Beach({
   const [saving, setSaving] = useState(false);
   const [practice, setPractice] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(
-    openSheet === 'coast' ? 'coast' : 'none'
+    openSheet === 'coast' ? 'coast' : openSheet === 'shed' ? 'shed' : 'none'
   );
   const [coast, setCoast] = useState<CoastlineResponse | undefined>();
   const [coastLoading, setCoastLoading] = useState(false);
+  const [shed, setShed] = useState<ShedResponse | undefined>();
+  const [shedLoading, setShedLoading] = useState(false);
+  const [shedSubmitting, setShedSubmitting] = useState(false);
   const [toast, setToast] = useState<string | undefined>();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showHints, setShowHints] = useState(() =>
@@ -215,9 +221,29 @@ function Beach({
     void loadCoast();
   }, [loadCoast]);
 
+  const loadShed = useCallback(async () => {
+    setShedLoading(true);
+    try {
+      setShed(await client.shed());
+    } catch {
+      say('The Stencil Shed is out of reach right now.');
+    } finally {
+      setShedLoading(false);
+    }
+  }, [client, say]);
+
+  const openShed = useCallback(() => {
+    setSheet('shed');
+    void loadShed();
+  }, [loadShed]);
+
   useEffect(() => {
-    if (openSheet !== 'coast') return;
-    void client.coastline().then(setCoast, () => undefined);
+    if (openSheet === 'coast') {
+      void client.coastline().then(setCoast, () => undefined);
+    }
+    if (openSheet === 'shed') {
+      void client.shed().then(setShed, () => undefined);
+    }
   }, [openSheet, client]);
 
   const share = useCallback(() => {
@@ -273,6 +299,75 @@ function Beach({
     [client, puzzle.date, say]
   );
 
+  const submitMark = useCallback(
+    (shape: Point[]) => {
+      setShedSubmitting(true);
+      void client
+        .submitShed(SHED_WIDTH, SHED_HEIGHT, shape)
+        .then((res) => {
+          if (res.status === 'error') {
+            say(res.message);
+            return;
+          }
+          say('The solver hung your mark in the shed.');
+          void loadShed();
+        })
+        .catch(() => say('Could not hang the mark. Try again in a moment.'))
+        .finally(() => setShedSubmitting(false));
+    },
+    [client, loadShed, say]
+  );
+
+  const giveShedShell = useCallback(
+    (stencilId: string) => {
+      void client
+        .shedShell(stencilId)
+        .then((res) => {
+          if (res.status === 'error') {
+            say(res.message);
+            return;
+          }
+          setShed((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  shellsLeft: res.shellsLeft,
+                  stencils: prev.stencils.map((s) =>
+                    s.id === stencilId
+                      ? { ...s, shells: res.shells, shelledByMe: true }
+                      : s
+                  ),
+                }
+              : prev
+          );
+          say(
+            res.shellsLeft > 0
+              ? `Shell left. ${res.shellsLeft} to give this week.`
+              : 'Last shed shell given for this week.'
+          );
+        })
+        .catch(() => say('The shell slipped away. Try again.'));
+    },
+    [client, say]
+  );
+
+  const reviewMark = useCallback(
+    (stencilId: string, action: 'reject' | 'restore') => {
+      void client
+        .reviewShed(stencilId, action)
+        .then((res) => {
+          if (res.status === 'error') {
+            say(res.message);
+            return;
+          }
+          say(action === 'reject' ? 'That mark was taken down.' : 'That mark is back in the shed.');
+          void loadShed();
+        })
+        .catch(() => say('Could not update the shed. Try again.'));
+    },
+    [client, loadShed, say]
+  );
+
   const overPar = moves.length > puzzle.par;
   const seaCaption =
     phase === 'flowing'
@@ -310,7 +405,7 @@ function Beach({
         : 'Copy my result';
 
   return (
-    <div className="tide-app">
+    <div className={init.special?.kind === 'spring' ? 'tide-app spring-tide' : 'tide-app'}>
       <header className="top-bar">
         <h1 className="wordmark">Tidemark</h1>
         <div className="chips">
@@ -338,11 +433,29 @@ function Beach({
         </p>
       ) : null}
 
+      {init.special ? (
+        <p className={init.special.kind === 'spring' ? 'special-banner spring' : 'special-banner'}>
+          {init.special.kind === 'spring'
+            ? init.special.author
+              ? `Spring tide · the community mark was drawn by u/${init.special.author}`
+              : 'Sunday spring tide · the largest beach of the week'
+            : init.special.author
+              ? `Community tide · today\u2019s mark was drawn by u/${init.special.author}`
+              : 'Community tide · a mark from the Stencil Shed'}
+        </p>
+      ) : null}
+
       <div className="plaque-row">
         <div className="plaque">
           <MiniMark stencil={puzzle.stencil} />
           <div>
-            <p className="plaque-label">Today&apos;s mark</p>
+            <p className="plaque-label">
+              {init.special?.kind === 'community'
+                ? 'Community mark'
+                : init.special?.kind === 'spring'
+                  ? 'Spring tide'
+                  : 'Today\u2019s mark'}
+            </p>
             <p className="plaque-sub">Match it exactly</p>
           </div>
         </div>
@@ -476,6 +589,11 @@ function Beach({
         </button>
       ) : null}
 
+      <button type="button" className="coast-strip shed-strip" onClick={openShed}>
+        <strong>Stencil Shed</strong>
+        <span>Draw a mark for the weekend tide, or shell the ones you like.</span>
+      </button>
+
       {sheet === 'result' ? (
         <ResultSheet
           puzzle={puzzle}
@@ -491,6 +609,7 @@ function Beach({
           shareLabel={shareLabel}
           onShare={share}
           onCoastline={openCoast}
+          onShed={openShed}
           onClose={() => setSheet('none')}
         />
       ) : null}
@@ -501,6 +620,17 @@ function Beach({
           loading={coastLoading}
           canShell={official !== undefined}
           onShell={giveShell}
+          onClose={() => setSheet('none')}
+        />
+      ) : null}
+      {sheet === 'shed' ? (
+        <StencilShed
+          shed={shed}
+          loading={shedLoading}
+          submitting={shedSubmitting}
+          onSubmit={submitMark}
+          onShell={giveShedShell}
+          onReview={reviewMark}
           onClose={() => setSheet('none')}
         />
       ) : null}

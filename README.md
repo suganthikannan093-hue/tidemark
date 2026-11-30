@@ -12,11 +12,11 @@ It is built for redditors who like a short, shared daily puzzle — something yo
 4. Press **Call the tide**. Water floods up from the sea at the bottom through every connected low cell. It does not leak through corners, and it stops at dunes and rocks.
 5. If the wet sand matches the mark, the sea has drawn it. Your **first matching tide of the day is your official result**: shovels used, stars, and which tide it was (first tide, second tide…). Three stars means at or under par.
 6. If the tide misses, the beach shows the cells that flooded past the mark and the ones still dry. **Let the sea recede**, adjust, and call it again. Every call counts toward your tide number.
-7. The result sheet shows how everyone dug today (a shovel-count histogram with your bar highlighted), your streak, and two next steps: **Share as a comment** and **Walk the coastline**.
+7. The result sheet shows how everyone dug today (a shovel-count histogram with your bar highlighted), your streak, and next steps: **Share as a comment**, **Walk the coastline**, and **Visit the Stencil Shed**.
 
 After your official tide you can keep playing for fun; practice runs never change the record. Older Tidemark posts stay playable as archive puzzles, but only today’s post records results.
 
-Difficulty rises through the week: Monday is a small beach; Friday and the weekend are larger with a tighter shovel budget.
+Difficulty rises through the week: Monday is a small beach; Friday is larger with a tighter shovel budget. Saturday is the community tide when the shed has a featured mark; Sunday is the spring tide, the largest beach of the week.
 
 ## The community layer
 
@@ -28,13 +28,25 @@ Difficulty rises through the week: Monday is a small beach; Friday and the weeke
 
 **Daily post.** A scheduler posts the new tide at 00:00 UTC. The day’s puzzle is generated from the date (plus any heritage rock) once and frozen in Redis, so everyone plays exactly the same beach. The solution never leaves the server, and the server replays and checks every submitted stroke before recording a result.
 
-**Coming next (milestone D):** the Stencil Shed, where players draw marks of their own and a server-side solver accepts only solvable ones.
+**Stencil Shed.** Monday to Friday, players draw a mark of their own on an 8×8 board. A server-side solver hangs only the shapes the tide can actually paint, and records a par. Each player may hang one mark a week. Everyone has three seashells a week to leave on other people’s marks. Moderators can take a mark down (or restore it) from inside the shed, and a subreddit menu item, **Review the Stencil Shed**, jumps to today’s post. The most-shelled mark of the week becomes **Saturday’s community tide**, placed on the day’s larger beach and re-certified with any heritage rock. **Sunday is a spring tide**: the week’s largest beach, with its own banner and post title. If that week’s featured mark can be certified on the Sunday board, the spring tide uses it; otherwise Sunday is a generated spring tide. The featured mark is frozen when the first weekend puzzle is built, so later shells cannot change it.
 
 Tidemark is self-contained. It does not call the open web and it does not use a language model. It stores Reddit user ids, usernames, scores, streaks, strokes, shells, and puzzle shapes; no email, real name, or other personal information. Stamps are keyed by a one-way hash, so user ids are never sent to other players.
 
 ## Playing on Reddit
 
-Install the app on a subreddit (a small public test community for judging). A moderator can also choose **Post today’s Tidemark** from the subreddit menu. Open the post, tap **Open the beach**, and play. The inline view in the feed is a light launch card; the full game opens from there.
+Install the app on a subreddit (a small public test community for judging). A moderator can also choose **Post today’s Tidemark** from the subreddit menu, or **Review the Stencil Shed** to jump to today’s post and curate player-made marks. Open the post, tap **Open the beach**, and play. The inline view in the feed is a light launch card; the full game opens from there.
+
+Tidemark is built on Devvit and uses these platform features in the open, not as hidden plumbing:
+
+- **Interactive custom posts** for the daily tide, with an inline splash card in the feed and a full-screen beach.
+- **Redis** to freeze each day’s puzzle (and any community or spring-tide metadata), record official tides, stamps, shells, streaks, and the Stencil Shed.
+- **A scheduler** (`daily-tide`, 00:00 UTC) that posts the new tide once. Install and upgrade triggers, and the moderator menu, share the same idempotent `ensureDailyPost` path so two overlapping calls cannot create two posts.
+- **Comments as the user** (`SUBMIT_COMMENT` / `runAs: 'USER'`): **Share as a comment** posts a server-written result (stars, shovels vs par, tide number, streak, and the day’s mark as a grid — never the strokes), once per day, only when the player presses the button.
+- **User flair** for the current streak (`Tidemark · first tide` or `Tidemark · N-day streak`).
+- **Subreddit menu items** for moderators: post today’s tide, and review the Stencil Shed.
+- **Post text fallback** so the day’s puzzle is still described if the interactive post cannot render.
+
+The app is uploaded and playtested; it is not published. The registered slug is `tidemark231`.
 
 ## Develop and deploy
 
@@ -55,11 +67,11 @@ To play on your own machine without Reddit (useful while the Devvit CLI is not l
 npm run preview:local
 ```
 
-Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local preview runs the same game service in the browser with an in-memory store. Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution, `?community=1` to add sample players to the coastline, `?heritage=1` to also seed yesterday (so a heritage rock appears), `?fresh=1` to forget local progress, `?sheet=coast` to open the coastline, `?hints=1` to show the first-play tips, or `?view=splash` to see the feed card. Sample players exist only in the preview.
+Then open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local preview runs the same game service in the browser with an in-memory store. Add `?date=2026-11-16` to pick a UTC date, `?solve=1` to apply the optimal solution (including on a community weekend tide), `?community=1` to add sample players to the coastline and sample marks to the Stencil Shed, `?shed=1` to seed the shed only, `?heritage=1` to also seed yesterday (so a heritage rock appears), `?fresh=1` to forget local progress, `?sheet=coast` or `?sheet=shed` to open those sheets, `?hints=1` to show the first-play tips, or `?view=splash` to see the feed card. For the weekend tides, try `?date=2026-12-05&community=1` (Saturday community tide) or `?date=2026-12-06&community=1` (Sunday spring tide). Sample players exist only in the preview.
 
 ### Devvit login and playtest (needs a browser)
 
-The Devvit CLI has to sign in through a Reddit OAuth page. That step was **not** run in the first build, on purpose.
+The Devvit CLI has to sign in through a Reddit OAuth page.
 
 1. In a terminal at the project root, run `npm run login` (the same as `npx devvit login`).
 2. A browser window opens to Reddit. Sign in as the app account, **u/CryptographerFew4094**, and authorise the Devvit CLI.
@@ -69,7 +81,7 @@ The Devvit CLI has to sign in through a Reddit OAuth page. That step was **not**
 6. When a build is ready to sit on Reddit but not yet public, run `npm run deploy` (`devvit upload`). This does **not** publish the app.
 7. `npm run launch` publishes the app for Reddit’s review. Do not run that until it is time to submit.
 
-Judges will need a small **public** test subreddit with the uploaded app installed. Creating that subreddit and finishing the first playtest are the next browser-signed-in steps.
+Judges will need a small **public** test subreddit (under 200 members) with the uploaded app installed, plus a public demo post. Do not publish the app. Creating that subreddit, the demo post, and the Devpost submission all wait on confirmation.
 
 ### Scripts
 

@@ -5,8 +5,12 @@ import {
   commitTide,
   createMemoryStore,
   initView,
+  leaveShedShell,
   leaveShell,
+  listShed,
   prepareShare,
+  reviewShedStencil,
+  submitShedStencil,
   type MemorySnapshot,
   type MemoryStore,
   type Player,
@@ -73,6 +77,8 @@ export function createLocalClient(options: LocalClientOptions = {}): TideClient 
       };
       if (view.heritage) res.heritage = view.heritage;
       if (view.official) res.official = view.official;
+      if (view.special) res.special = view.special;
+      res.isModerator = true;
       return res;
     },
     commit: (commitDate, moves, tides) =>
@@ -91,5 +97,11 @@ export function createLocalClient(options: LocalClientOptions = {}): TideClient 
     },
     coastline: () => coastline(store, date, player),
     shell: (shellDate, stampId) => leaveShell(store, { date: shellDate, today, stampId, player }),
+    shed: () => listShed(store, { today, player, isModerator: true }),
+    submitShed: (width, height, shape) =>
+      submitShedStencil(store, { today, player, width, height, shape, now: Date.now() }),
+    shedShell: (stencilId) => leaveShedShell(store, { today, stencilId, player }),
+    reviewShed: (stencilId, action) =>
+      reviewShedStencil(store, { today, stencilId, action, isModerator: true }),
   };
 }

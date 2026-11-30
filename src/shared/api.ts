@@ -42,6 +42,8 @@ export type InitResponse = {
   bestStreak: number;
   shared: boolean;
   stats: CommunityStats;
+  special?: TideSpecial;
+  isModerator?: boolean;
 };
 
 export type CommitRequest = {
@@ -107,3 +109,59 @@ export type ErrorResponse = {
   status: 'error';
   message: string;
 };
+
+/** Saturday community tide or Sunday spring tide metadata, frozen with the puzzle. */
+export type TideSpecial = {
+  kind: 'community' | 'spring';
+  label: string;
+  /** Username of the player whose shed mark became the weekend tide. */
+  author?: string;
+};
+
+export type ShedStencil = {
+  id: string;
+  username: string;
+  width: number;
+  height: number;
+  shape: Point[];
+  par: number;
+  shells: number;
+  mine: boolean;
+  shelledByMe: boolean;
+  featured: boolean;
+  rejected?: boolean;
+};
+
+export type ShedResponse = {
+  type: 'shed';
+  week: string;
+  today: string;
+  canSubmit: boolean;
+  submitted: boolean;
+  shellsLeft: number;
+  stencils: ShedStencil[];
+  isModerator: boolean;
+};
+
+export type SubmitShedRequest = {
+  width: number;
+  height: number;
+  shape: Point[];
+};
+
+export type SubmitShedResponse =
+  | { type: 'shed-submit'; status: 'ok'; stencil: ShedStencil }
+  | { type: 'shed-submit'; status: 'error'; message: string };
+
+export type ShedShellRequest = {
+  stencilId: string;
+};
+
+export type ReviewShedRequest = {
+  stencilId: string;
+  action: 'reject' | 'restore';
+};
+
+export type ReviewShedResponse =
+  | { type: 'shed-review'; status: 'ok'; stencilId: string; action: 'reject' | 'restore' }
+  | { type: 'shed-review'; status: 'error'; message: string };

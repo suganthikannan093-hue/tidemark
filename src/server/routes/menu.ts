@@ -20,3 +20,22 @@ menu.post('/post-create', async (c) => {
     return c.json<UiResponse>({ showToast: "Could not post today's Tidemark." }, 400);
   }
 });
+
+menu.post('/review-shed', async (c) => {
+  try {
+    const { postId } = await ensureDailyPost();
+    return c.json<UiResponse>(
+      {
+        showToast: 'Open the beach, then visit the Stencil Shed to review marks.',
+        navigateTo: `https://www.reddit.com/r/${context.subredditName}/comments/${postId}`,
+      },
+      200
+    );
+  } catch (error) {
+    console.error(`Error opening the Stencil Shed: ${error}`);
+    return c.json<UiResponse>(
+      { showToast: 'Could not open today’s Tidemark.' },
+      400
+    );
+  }
+});
