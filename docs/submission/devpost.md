@@ -2,17 +2,17 @@
 
 **Tagline (keep short):** A daily sand-and-tide puzzle whose mark the community can leave behind.
 
-**App listing:** https://developers.reddit.com/apps/tidemark231
+**App listing:** https://developers.reddit.com/apps/tidemark231 (uploaded, **not** published — official rules ask entrants not to submit the app for publishing).
 
-**Demo post:** _waiting on Suganthi's OK to create a public test subreddit (under 200 members) and a public demo post. Until then the private playtest is https://www.reddit.com/r/tidemark231_dev/?playtest=tidemark231 and the daily post is https://www.reddit.com/r/tidemark231_dev/comments/1y2xgoj (login required)._
+**Demo subreddit / post:** _not created yet._ The Devvit CLI cannot create a subreddit. Suganthi approved a public showcase sub on 30 Nov 2026, 4:28 PM IST; it still has to be created in the browser, signed in as u/CryptographerFew4094, at https://www.reddit.com/subreddits/create. Preferred name: `tidemark231` (fallback `tidemark231_demo`). Type: Public. Keep it under 200 members. Do not flip r/tidemark231_dev to public. After it exists, install `tidemark231@0.0.5` only there (`devvit install r/tidemark231 tidemark231@0.0.5`) and create today's playable post. Optional: also install the official Devvit Dev Bot so organisers can join. Private playtest (login required, not for judges): https://www.reddit.com/r/tidemark231_dev/?playtest=tidemark231
 
-**Video (optional, under 1 minute):** _waiting on footage and her OK to publish._
+**Video (optional; official limit under 1 minute):** a ~2 min 12 sec review cut was requested for Suganthi's review. ElevenLabs narration (Brooke, not a system voice) is saved locally at `/workspace/tidemark-demo/tidemark-demo-narration-brooke.mp3`. A 50-second official-cut narration (same voice, 47.9s) is at `/workspace/tidemark-demo/tidemark-demo-narration-50s-brooke.mp3`. Gameplay footage still needs a computerUse / box-desktop capture; the shot list is `/workspace/tidemark-demo/computeruse-record-brief.md`. Do not publish the video or submit on Devpost until she approves the finished cut.
 
-**Repository (optional):** private at https://github.com/suganthikannan093-hue/tidemark — public only if she OKs it.
+**Repository:** https://github.com/suganthikannan093-hue/tidemark (made public 30 Nov 2026, 4:30 PM IST; unauthenticated `git ls-remote` and clone of `main` at 80e1c54 both succeed).
 
 **Feedback survey (optional, Feedback Award):** complete the official Developer Platform survey before the deadline.
 
-Do **not** publish the app. The organisers ask that entries are uploaded and playtested only.
+Do **not** publish the app. Official overview and rules, re-checked 30 Nov 2026: upload and playtest only; publishing is not required and is discouraged. Do **not** submit this Devpost entry until Suganthi approves the demo video.
 
 ---
 

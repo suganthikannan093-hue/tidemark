@@ -1,6 +1,15 @@
-# Tidemark demo plan (under one minute, if a video is made)
+# Tidemark demo plan
 
-Record in the Reddit playtest post if possible, so judges see the real iframe. The local preview (`npm run preview:local`) is a fallback for tight shots. Do not publish the video until Suganthi OKs it.
+Official Devpost video is optional and should stay **under one minute** if submitted. Suganthi asked for a ~2–3 minute narrated review cut first; a 50-second official cut can be muxed from the same footage later.
+
+Prefer recording the public demo post in the new public showcase subreddit (once it exists) so judges see the real Reddit iframe. Until that sub is created, use the local preview (`npm run preview:local`). Do not use r/tidemark231_dev for the review video if you can avoid it. Do not publish the video, or submit on Devpost, until Suganthi OKs the finished cut.
+
+Local assets (not in git):
+
+- Review narration (2:12, ElevenLabs Brooke): `/workspace/tidemark-demo/tidemark-demo-narration-brooke.mp3`
+- Official-cut narration (0:48, same voice): `/workspace/tidemark-demo/tidemark-demo-narration-50s-brooke.mp3`
+- Scripts: `/workspace/tidemark-demo/narration-2min.txt` and `narration-50s.txt`
+- computerUse / box-desktop capture brief: `/workspace/tidemark-demo/computeruse-record-brief.md`
 
 Suggested shape (aim for 45–55 seconds):
 
